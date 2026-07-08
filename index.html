@@ -568,10 +568,19 @@
         <label class="form-label fw-bold">Email</label>
         <input type="email" id="loginEmail" class="form-control form-control-lg" placeholder="Email address" />
       </div>
-      <div class="mb-4">
+      <div class="mb-3">
         <label class="form-label fw-bold">Password</label>
         <input type="password" id="loginPassword" class="form-control form-control-lg" placeholder="Password" />
       </div>
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="loginOnlineOnlyToggle">
+        <label class="form-check-label" for="loginOnlineOnlyToggle">
+          Use online-only mode (no local storage)
+        </label>
+      </div>
+      <p class="small text-muted mb-3">
+        Enable this on low-storage devices to avoid IndexedDB errors. Data is stored in the cloud only.
+      </p>
       <button id="loginBtn" class="btn btn-primary btn-lg w-100 fw-bold">
         <span id="loginSpinner" class="spinner-border spinner-border-sm d-none me-2" role="status"
           aria-hidden="true"></span>
@@ -715,6 +724,13 @@
     </div>
     <!-- Online Review Operations Section -->
     <div class="mb-3">
+      <div class="form-check form-switch text-white mb-2">
+        <input class="form-check-input" type="checkbox" id="onlineScanningToggle">
+        <label class="form-check-label fw-semibold" for="onlineScanningToggle">Online Scanning Mode</label>
+      </div>
+      <div class="small text-white-50 mb-2" id="onlineScanningToggleHint">
+        New imported orders save progress to Firestore and stay visible to all signed-in users.
+      </div>
       <button id="saveReviewOperationBtn" class="btn btn-primary w-100 mb-2" title="Save Review Operation">
         <i class="bi bi-cloud-upload"></i> Save Review Operation
       </button>
@@ -753,6 +769,11 @@
       <span id="sessionRestoredDetails" class="ms-1"></span>
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
+    <div id="onlineOnlyBanner" class="alert alert-primary alert-dismissible d-none" role="alert">
+      <i class="bi bi-cloud-check"></i>
+      <strong>Online-Only Mode:</strong> data is stored in the cloud only — no local IndexedDB on this device.
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
     <div id="assignmentBanner" class="alert alert-success alert-dismissible d-none shadow-sm" role="alert"
       style="cursor:pointer; border-left: 5px solid #198754;">
       📦 <strong>New inventory assigned by admin</strong> — Click here to load it.
@@ -771,6 +792,7 @@
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
     <h1 class="text-center mb-2" id="pageHeader">Product Inventory</h1>
+    <p class="text-center mb-2" id="operationModeBanner"></p>
     <p id="saveStatusIndicator" class="text-center mb-2">
       <i class="bi bi-hdd-network me-1"></i><span id="saveStatusText">Last Saved: --:--:--</span>
     </p>
@@ -1025,6 +1047,8 @@
           <tr>
             <th style="width: 50px;"><input type="checkbox" id="selectAllOps"></th>
             <th>Operation Name</th>
+            <th>Mode</th>
+            <th>Status</th>
             <th>Auditors</th>
             <th>Date & Time</th>
             <th>Total Products</th>
@@ -1211,6 +1235,7 @@
     let browseModeScannedProducts = [];
     let remainingProducts = [];
     let fileName = "Product Inventory"; // Default file name
+    let currentSessionCreatedAt = null;
     let currentSessionId = null;
     let storageInitialized = false;
     let sessionRecoveredFromIDB = false;
@@ -1243,6 +1268,15 @@
     let inputMode = "scan"; // scan or search
     let firestoreDb = null;
     let assignmentUnsubscribe = null; // Holds the Firestore real-time listener unsubscribe fn
+    let savedOperationsUnsubscribe = null;
+    let currentStorageMode = "local";
+    let currentFirestoreOperationId = "";
+    let currentOnlineOperationOwnerUid = "";
+    let currentOnlineOperationOwnerName = "";
+    let currentOperationStatus = "draft";
+    let lastOnlineSyncAt = null;
+    const ONLINE_ONLY_MODE_KEY = "onlineOnlyMode";
+    const PENDING_ONLINE_OPERATION_KEY = "pendingOnlineOperationId";
 
     // Proxy to shared AppSettings module — the standalone settings.html page
     // is the canonical settings UI. This getter keeps legacy code working.
@@ -1266,6 +1300,174 @@
       const now = new Date();
       const pad = (n) => n.toString().padStart(2, '0');
       return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    }
+
+    function getOnlineScanningToggleEnabled() {
+      if (isOnlineOnlyMode()) return true;
+      return !!document.getElementById("onlineScanningToggle")?.checked;
+    }
+
+    function isOnlineOnlyMode() {
+      try {
+        return localStorage.getItem(ONLINE_ONLY_MODE_KEY) === "true";
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function shouldUseIndexedDB() {
+      return !isOnlineOnlyMode();
+    }
+
+    function persistOnlineOnlyPreference(enabled) {
+      try {
+        localStorage.setItem(ONLINE_ONLY_MODE_KEY, enabled ? "true" : "false");
+      } catch (err) {
+        console.warn("Failed to persist online-only preference:", err);
+      }
+    }
+
+    function applyOnlineOnlyDefaults() {
+      if (!isOnlineOnlyMode()) return;
+      setOnlineScanningMode(true);
+      updateOnlineOnlyUI();
+    }
+
+    function updateOnlineOnlyUI() {
+      const banner = document.getElementById("onlineOnlyBanner");
+      const loginToggle = document.getElementById("loginOnlineOnlyToggle");
+      const sidebarToggle = document.getElementById("onlineScanningToggle");
+      const clearBtn = document.getElementById("clearStorageButton");
+
+      if (loginToggle) loginToggle.checked = isOnlineOnlyMode();
+      if (banner) {
+        banner.classList.toggle("d-none", !isOnlineOnlyMode());
+      }
+      if (sidebarToggle) {
+        sidebarToggle.checked = true;
+        sidebarToggle.disabled = isOnlineOnlyMode();
+      }
+      if (clearBtn) {
+        if (isOnlineOnlyMode()) {
+          clearBtn.style.display = "";
+          clearBtn.innerHTML = '<i class="bi bi-trash"></i> Clear Session';
+          clearBtn.title = "Clear current online session on this device";
+        } else {
+          clearBtn.style.display = "";
+          clearBtn.innerHTML = '<i class="bi bi-trash"></i> Clear Storage';
+          clearBtn.title = "Clear Local Storage";
+        }
+      }
+      updateOperationModeUI();
+    }
+
+    function isOnlineScanningMode() {
+      return currentStorageMode === "online";
+    }
+
+    function canCurrentUserEditOnlineOperation() {
+      if (!isOnlineScanningMode()) return true;
+      if (!currentUser) return false;
+      return currentUser.uid === currentOnlineOperationOwnerUid;
+    }
+
+    function getCurrentOperationModeLabel() {
+      return isOnlineScanningMode() ? "Online Scanning" : "Local Scanning";
+    }
+
+    function computeOperationStatus() {
+      if (!excelData || excelData.length === 0) return "draft";
+      return remainingProducts.length === 0 ? "completed" : "in_progress";
+    }
+
+    function updateOperationModeUI() {
+      const banner = document.getElementById("operationModeBanner");
+      const toggle = document.getElementById("onlineScanningToggle");
+      const hint = document.getElementById("onlineScanningToggleHint");
+      if (toggle) {
+        toggle.checked = isOnlineScanningMode();
+      }
+      if (hint) {
+        if (isOnlineOnlyMode()) {
+          hint.textContent = "Online-only login: all orders sync to Firestore only (no local storage).";
+        } else {
+          hint.textContent = isOnlineScanningMode()
+            ? "This order syncs progress to Firestore and appears in shared saved operations."
+            : "This order saves locally in IndexedDB until you save it online manually.";
+        }
+      }
+      if (!banner) return;
+
+      if (!excelData || excelData.length === 0) {
+        banner.innerHTML = "";
+        return;
+      }
+
+      const statusLabel = computeOperationStatus() === "completed" ? "Completed" : "In Progress";
+      const ownerLabel = currentOnlineOperationOwnerName || (currentUser ? currentUser.displayName : "Unknown");
+
+      if (isOnlineScanningMode()) {
+        const readOnlyNote = canCurrentUserEditOnlineOperation()
+          ? "You are the active scanner."
+          : `Read only. ${ownerLabel} is the active scanner.`;
+        banner.innerHTML = `
+          <span class="badge bg-primary me-2"><i class="bi bi-cloud-check"></i> Online Scanning</span>
+          <span class="badge bg-${statusLabel === "Completed" ? "success" : "warning text-dark"} me-2">${statusLabel}</span>
+          <span class="small text-muted">${escHtml(readOnlyNote)}</span>
+        `;
+      } else {
+        banner.innerHTML = `<span class="badge bg-secondary"><i class="bi bi-hdd"></i> Local Scanning</span>`;
+      }
+    }
+
+    function buildFirestoreOperationPayload(sessionPayload) {
+      const payload = sessionPayload || buildCurrentSessionPayload();
+      const operationStatus = payload.operationStatus || computeOperationStatus();
+      const ownerUid = payload.scanOwnerUid || (currentUser ? currentUser.uid : "");
+      const ownerName = payload.scanOwnerName || (currentUser ? currentUser.displayName : "Unknown");
+      const auditors = Array.isArray(payload.auditors) && payload.auditors.length > 0
+        ? payload.auditors
+        : [ownerName];
+      return {
+        operationName: fileName,
+        timestamp: payload.createdAt || Date.now(),
+        updatedAt: Date.now(),
+        totalProducts: payload.statistics?.totalProducts || (excelData.length > 1 ? excelData.length - 1 : 0),
+        scannedCount: payload.statistics?.scannedCount || scannedBarcodes.size,
+        remainingCount: payload.statistics?.remainingCount || remainingProducts.length,
+        auditors,
+        createdBy: currentUser ? currentUser.uid : ownerUid || "unknown",
+        createdByName: currentUser ? currentUser.displayName : ownerName,
+        scanOwnerUid: ownerUid,
+        scanOwnerName: ownerName,
+        storageMode: payload.storageMode || currentStorageMode,
+        isOnlineScanning: payload.isOnlineScanning === true || isOnlineScanningMode(),
+        operationStatus,
+        driverId: payload.driverId || "",
+        driverName: payload.driverName || "",
+        driver: payload.driver || "",
+        excelData: JSON.stringify(payload.excelData || excelData),
+        scannedProducts: JSON.stringify(payload.scannedProducts || getScannedProductsSnapshot()),
+        remainingProducts: JSON.stringify(payload.remainingProducts || remainingProducts),
+        remainingNotes: JSON.stringify(payload.remainingNotes || remainingNotes),
+        editedBarcodes: JSON.stringify(payload.barcodeMappings || Array.from(editedBarcodes.entries()))
+      };
+    }
+
+    function setOnlineScanningMode(enabled) {
+      currentStorageMode = enabled ? "online" : "local";
+      if (!enabled) {
+        currentFirestoreOperationId = "";
+        currentOnlineOperationOwnerUid = "";
+        currentOnlineOperationOwnerName = "";
+        lastOnlineSyncAt = null;
+      } else if (currentUser) {
+        currentOnlineOperationOwnerUid = currentOnlineOperationOwnerUid || currentUser.uid;
+        currentOnlineOperationOwnerName = currentOnlineOperationOwnerName || currentUser.displayName;
+      }
+      currentOperationStatus = computeOperationStatus();
+      updateOperationModeUI();
+      applyUserRestrictions();
     }
 
     function formatTimestampForDisplay(timestamp) {
@@ -1670,10 +1872,24 @@
       const importBtn = document.getElementById("navDataImportBtn");
       if (importBtn) importBtn.style.display = effective.disableImport ? "none" : "";
 
+      const onlineToggle = document.getElementById("onlineScanningToggle");
+      if (onlineToggle) {
+        onlineToggle.disabled = isOnlineScanningMode() && !!currentFirestoreOperationId;
+      }
+
+      const saveReviewBtn = document.getElementById("saveReviewOperationBtn");
+      if (saveReviewBtn) {
+        saveReviewBtn.disabled = !!effective.readOnly || (isOnlineScanningMode() && !canCurrentUserEditOnlineOperation());
+      }
+
       const barcodeInput = document.getElementById("barcodeInput");
       const fixedBarcodeInput = document.getElementById("fixedBarcodeInput");
       if (barcodeInput) barcodeInput.disabled = !!effective.readOnly;
       if (fixedBarcodeInput) fixedBarcodeInput.disabled = !!effective.readOnly;
+      if (isOnlineScanningMode() && !canCurrentUserEditOnlineOperation()) {
+        if (barcodeInput) barcodeInput.disabled = true;
+        if (fixedBarcodeInput) fixedBarcodeInput.disabled = true;
+      }
 
       const toggleTimestampBtn = document.getElementById("toggleTimestampColumnButton");
       if (toggleTimestampBtn) toggleTimestampBtn.style.display = effective.hideTimestampColumn ? "none" : "";
@@ -1684,6 +1900,7 @@
       applySourceColumnVisibility();
       applyActionColumnVisibility();
       applyTimestampColumnVisibility();
+      updateOperationModeUI();
     }
 
     function updateVoiceButtonText() {
@@ -1854,8 +2071,11 @@
       }, 1500);
     }
 
-    // Load edited barcodes from IndexedDB (fallback: legacy localStorage during migration)
     async function loadEditedBarcodesFromLocal() {
+      if (!shouldUseIndexedDB()) {
+        editedBarcodes = new Map();
+        return;
+      }
       try {
         await ProductInventoryDB.init();
         const mappings = await ProductInventoryDB.getBarcodeMappings();
@@ -1873,6 +2093,12 @@
 
     // Save edited barcodes to IndexedDB immediately
     function saveEditedBarcodesToLocal() {
+      if (!shouldUseIndexedDB()) {
+        if (currentSessionId && excelData.length > 0) {
+          saveProgress();
+        }
+        return;
+      }
       const entries = [...editedBarcodes.entries()];
       ProductInventoryDB.saveBarcodeMappings(entries).catch((err) => {
         console.error("Failed to save barcode mappings to IndexedDB:", err);
@@ -1911,7 +2137,7 @@
       return {
         sessionId: currentSessionId,
         orderName: fileName,
-        createdAt: Date.now(),
+        createdAt: currentSessionCreatedAt || Date.now(),
         updatedAt: Date.now(),
         excelData,
         scannedProducts: getScannedProductsSnapshot(),
@@ -1930,6 +2156,13 @@
           timestampColumnVisible,
           remainingNotesColumnVisible,
         },
+        storageMode: isOnlineOnlyMode() ? "online" : currentStorageMode,
+        isOnlineScanning: isOnlineOnlyMode() || isOnlineScanningMode(),
+        firestoreOperationId: currentFirestoreOperationId,
+        scanOwnerUid: currentOnlineOperationOwnerUid || (currentUser ? currentUser.uid : ""),
+        scanOwnerName: currentOnlineOperationOwnerName || (currentUser ? currentUser.displayName : ""),
+        operationStatus: computeOperationStatus(),
+        lastOnlineSyncAt,
         isActive: true,
       };
     }
@@ -1938,11 +2171,18 @@
       if (!session) return false;
 
       currentSessionId = session.sessionId;
+      currentSessionCreatedAt = session.createdAt || Date.now();
       fileName = session.orderName || session.fileName || "Product Inventory";
       excelData = session.excelData || [];
       remainingProducts = session.remainingProducts || [];
       remainingNotes = session.remainingNotes || {};
       browseModeScannedProducts = session.browseModeScannedProducts || [];
+      currentStorageMode = session.storageMode === "online" || session.isOnlineScanning ? "online" : "local";
+      currentFirestoreOperationId = session.firestoreOperationId || "";
+      currentOnlineOperationOwnerUid = session.scanOwnerUid || "";
+      currentOnlineOperationOwnerName = session.scanOwnerName || "";
+      currentOperationStatus = session.operationStatus || computeOperationStatus();
+      lastOnlineSyncAt = session.lastOnlineSyncAt || null;
 
       if (session.barcodeMappings && session.barcodeMappings.length > 0) {
         editedBarcodes = new Map(session.barcodeMappings);
@@ -1967,6 +2207,7 @@
     }
 
     async function initializeProductInventoryStorage() {
+      if (!shouldUseIndexedDB()) return;
       if (storageInitialized) return;
       storageInitialized = true;
 
@@ -2003,6 +2244,105 @@
       window.addEventListener("pagehide", () => {
         flushSave();
       });
+    }
+
+    async function ensureOnlineOperationInitialized(sessionPayload) {
+      if (!isOnlineScanningMode() && !isOnlineOnlyMode()) return null;
+      if (!firestoreDb || !currentUser) {
+        throw new Error("Online scanning requires a signed-in user and Firestore.");
+      }
+      if (currentFirestoreOperationId) {
+        return firestoreDb.collection("savedOperations").doc(currentFirestoreOperationId);
+      }
+
+      const payload = sessionPayload || buildCurrentSessionPayload();
+      currentOnlineOperationOwnerUid = currentOnlineOperationOwnerUid || currentUser.uid;
+      currentOnlineOperationOwnerName = currentOnlineOperationOwnerName || currentUser.displayName;
+      currentOperationStatus = payload.operationStatus || computeOperationStatus();
+
+      const docRef = await firestoreDb.collection("savedOperations").add(
+        buildFirestoreOperationPayload({
+          ...payload,
+          scanOwnerUid: currentOnlineOperationOwnerUid,
+          scanOwnerName: currentOnlineOperationOwnerName,
+          storageMode: "online",
+          isOnlineScanning: true,
+          operationStatus: currentOperationStatus,
+        })
+      );
+
+      currentFirestoreOperationId = docRef.id;
+      lastOnlineSyncAt = Date.now();
+
+      if (shouldUseIndexedDB()) {
+        await ProductInventoryDB.saveSavedOperation({
+          id: docRef.id,
+          operationName: fileName,
+          timestamp: payload.createdAt || Date.now(),
+          updatedAt: lastOnlineSyncAt,
+          scannedCount: scannedBarcodes.size,
+          remainingCount: remainingProducts.length,
+          storageMode: "online",
+          isOnlineScanning: true,
+          operationStatus: currentOperationStatus,
+          scanOwnerUid: currentOnlineOperationOwnerUid,
+          scanOwnerName: currentOnlineOperationOwnerName,
+        });
+
+        await ProductInventoryDB.saveSession(buildCurrentSessionPayload(), { skipStatus: true });
+      }
+      updateOperationModeUI();
+      applyUserRestrictions();
+      return docRef;
+    }
+
+    async function saveProgressOnline(sessionPayload, flushOnly) {
+      if (!isOnlineScanningMode() && !isOnlineOnlyMode()) return Promise.resolve();
+      if (!firestoreDb || !currentUser) return Promise.resolve();
+      if (!canCurrentUserEditOnlineOperation()) return Promise.resolve();
+
+      const payload = sessionPayload || buildCurrentSessionPayload();
+      const docRef = await ensureOnlineOperationInitialized(payload);
+      currentOperationStatus = payload.operationStatus || computeOperationStatus();
+
+      await docRef.set(
+        buildFirestoreOperationPayload({
+          ...payload,
+          firestoreOperationId: currentFirestoreOperationId,
+          storageMode: "online",
+          isOnlineScanning: true,
+          scanOwnerUid: currentOnlineOperationOwnerUid || currentUser.uid,
+          scanOwnerName: currentOnlineOperationOwnerName || currentUser.displayName,
+          operationStatus: currentOperationStatus,
+        }),
+        { merge: true }
+      );
+
+      lastOnlineSyncAt = Date.now();
+      if (shouldUseIndexedDB()) {
+        await ProductInventoryDB.saveSavedOperation({
+          id: currentFirestoreOperationId,
+          operationName: fileName,
+          timestamp: payload.createdAt || Date.now(),
+          updatedAt: lastOnlineSyncAt,
+          scannedCount: scannedBarcodes.size,
+          remainingCount: remainingProducts.length,
+          storageMode: "online",
+          isOnlineScanning: true,
+          operationStatus: currentOperationStatus,
+          scanOwnerUid: currentOnlineOperationOwnerUid,
+          scanOwnerName: currentOnlineOperationOwnerName,
+        });
+      }
+
+      if (!flushOnly) {
+        const el = document.getElementById("saveStatusText");
+        const indicator = document.getElementById("saveStatusIndicator");
+        indicator?.classList.remove("saving");
+        if (el) el.textContent = "Online Saved: " + getFormattedTimestamp();
+      }
+      updateOperationModeUI();
+      applyUserRestrictions();
     }
 
     async function loadBarcodeMappingsFromFirestore() {
@@ -2082,6 +2422,12 @@
             remainingProducts: JSON.stringify(sessionPayload.remainingProducts),
             remainingNotes: JSON.stringify(sessionPayload.remainingNotes),
             editedBarcodes: JSON.stringify(sessionPayload.barcodeMappings),
+            storageMode: isOnlineOnlyMode() ? "online" : (sessionPayload.storageMode || "local"),
+            isOnlineScanning: isOnlineOnlyMode() || sessionPayload.isOnlineScanning === true,
+            firestoreOperationId: sessionPayload.firestoreOperationId || "",
+            scanOwnerUid: sessionPayload.scanOwnerUid || "",
+            scanOwnerName: sessionPayload.scanOwnerName || "",
+            operationStatus: sessionPayload.operationStatus || computeOperationStatus(),
             savedAt: Date.now()
           }
         };
@@ -2190,7 +2536,7 @@
         await ProductInventoryDB.saveSession({
           sessionId,
           orderName: lastSession.fileName || "Product Inventory",
-          createdAt: Date.now(),
+          createdAt: lastSession.savedAt || Date.now(),
           updatedAt: Date.now(),
           excelData: parsedExcel,
           scannedProducts: parsedScanned,
@@ -2198,6 +2544,12 @@
           remainingNotes: parsedNotes,
           barcodeMappings: parsedMappings,
           browseModeScannedProducts: [],
+          storageMode: lastSession.storageMode === "online" || lastSession.isOnlineScanning ? "online" : "local",
+          isOnlineScanning: lastSession.isOnlineScanning === true,
+          firestoreOperationId: lastSession.firestoreOperationId || "",
+          scanOwnerUid: lastSession.scanOwnerUid || "",
+          scanOwnerName: lastSession.scanOwnerName || "",
+          operationStatus: lastSession.operationStatus || "in_progress",
           isActive: true,
         });
 
@@ -2206,6 +2558,109 @@
 
       } catch (err) {
         console.error("Failed to restore session from Firestore:", err);
+        return false;
+      }
+    }
+
+    function buildSessionFromLastSession(lastSession) {
+      let parsedExcel = [];
+      let parsedScanned = [];
+      let parsedRemaining = [];
+      let parsedNotes = {};
+      let parsedMappings = [];
+
+      try {
+        parsedExcel =
+          typeof lastSession.excelData === "string"
+            ? JSON.parse(lastSession.excelData)
+            : lastSession.excelData || [];
+      } catch (_) { /* ignore */ }
+      try {
+        parsedScanned =
+          typeof lastSession.scannedProducts === "string"
+            ? JSON.parse(lastSession.scannedProducts)
+            : lastSession.scannedProducts || [];
+      } catch (_) { /* ignore */ }
+      try {
+        parsedRemaining =
+          typeof lastSession.remainingProducts === "string"
+            ? JSON.parse(lastSession.remainingProducts)
+            : lastSession.remainingProducts || [];
+      } catch (_) { /* ignore */ }
+      try {
+        parsedNotes =
+          typeof lastSession.remainingNotes === "string"
+            ? JSON.parse(lastSession.remainingNotes)
+            : lastSession.remainingNotes || {};
+      } catch (_) { /* ignore */ }
+      try {
+        parsedMappings =
+          typeof lastSession.editedBarcodes === "string"
+            ? JSON.parse(lastSession.editedBarcodes)
+            : lastSession.editedBarcodes || [];
+      } catch (_) { /* ignore */ }
+
+      const sessionId = ProductInventoryDB.generateSessionId();
+      const now = Date.now();
+      const validated = ProductInventoryDB.validateSession({
+        sessionId,
+        orderName: lastSession.fileName || "Product Inventory",
+        createdAt: lastSession.savedAt || now,
+        updatedAt: now,
+        excelData: parsedExcel,
+        scannedProducts: parsedScanned,
+        remainingProducts: parsedRemaining,
+        remainingNotes: parsedNotes,
+        barcodeMappings: parsedMappings,
+        browseModeScannedProducts: [],
+        storageMode: lastSession.storageMode === "online" || lastSession.isOnlineScanning ? "online" : "local",
+        isOnlineScanning: lastSession.isOnlineScanning === true || lastSession.storageMode === "online",
+        firestoreOperationId: lastSession.firestoreOperationId || "",
+        scanOwnerUid: lastSession.scanOwnerUid || "",
+        scanOwnerName: lastSession.scanOwnerName || "",
+        operationStatus: lastSession.operationStatus || "in_progress",
+        isActive: true,
+      });
+      return validated.session;
+    }
+
+    async function restoreSessionToMemoryFromFirestore() {
+      if (!firestoreDb || !currentUser) return false;
+
+      try {
+        const pendingOpId = localStorage.getItem(PENDING_ONLINE_OPERATION_KEY);
+        if (pendingOpId) {
+          localStorage.removeItem(PENDING_ONLINE_OPERATION_KEY);
+          const opDoc = await firestoreDb.collection("savedOperations").doc(pendingOpId).get();
+          if (opDoc.exists) {
+            const session = ProductInventoryDB.buildSessionFromOperation({ id: opDoc.id, ...opDoc.data() });
+            return loadProgress(session, { skipIndexedDB: true });
+          }
+        }
+
+        const userDoc = await firestoreDb.collection("users").doc(currentUser.uid).get();
+        if (!userDoc.exists) return false;
+
+        const lastSession = userDoc.data().lastSession;
+        if (!lastSession || lastSession.cleared === true) return false;
+        if (!lastSession.excelData || lastSession.excelData === "[]") return false;
+
+        if (lastSession.firestoreOperationId) {
+          const opDoc = await firestoreDb
+            .collection("savedOperations")
+            .doc(lastSession.firestoreOperationId)
+            .get();
+          if (opDoc.exists) {
+            const session = ProductInventoryDB.buildSessionFromOperation({ id: opDoc.id, ...opDoc.data() });
+            return loadProgress(session, { skipIndexedDB: true });
+          }
+        }
+
+        const session = buildSessionFromLastSession(lastSession);
+        if (!session || !session.excelData || session.excelData.length === 0) return false;
+        return loadProgress(session, { skipIndexedDB: true });
+      } catch (err) {
+        console.error("Failed to restore session to memory from Firestore:", err);
         return false;
       }
     }
@@ -2235,7 +2690,9 @@
       currentUser = null;
 
       // Clear active session from IndexedDB
-      await ProductInventoryDB.clearActiveSession();
+      if (shouldUseIndexedDB()) {
+        await ProductInventoryDB.clearActiveSession();
+      }
 
       // Reset in-memory state
       scannedBarcodes.clear();
@@ -2243,7 +2700,10 @@
       browseModeScannedProducts = [];
       remainingNotes = {};
       excelData = [];
+      currentSessionCreatedAt = null;
       fileName = "Product Inventory";
+      setOnlineScanningMode(false);
+      currentSessionId = null;
 
       // Reset CSS
       const root = document.documentElement;
@@ -2316,7 +2776,10 @@
     }
 
     function isReadOnlyMode() {
-      return !!(currentUser && currentUser.role === "user" && currentUserRestrictions.readOnly);
+      return !!(
+        (currentUser && currentUser.role === "user" && currentUserRestrictions.readOnly) ||
+        (isOnlineScanningMode() && !canCurrentUserEditOnlineOperation())
+      );
     }
 
     function applyRoleUI() {
@@ -2432,6 +2895,7 @@
 
     async function checkOperationAlreadySaved() {
       try {
+        if (isOnlineScanningMode() && currentFirestoreOperationId) return true;
         if (scannedBarcodes.size === 0) return true; // nothing to save
 
         const snapshot = await firestoreDb
@@ -2464,7 +2928,9 @@
         const parsedExcelData = JSON.parse(data.excelData);
 
         // Step 2: Clear active session from IndexedDB
-        await ProductInventoryDB.clearActiveSession();
+        if (shouldUseIndexedDB()) {
+          await ProductInventoryDB.clearActiveSession();
+        }
 
         // Step 3: Clear in-memory state
         scannedBarcodes.clear();
@@ -2481,7 +2947,7 @@
         currentSessionId = ProductInventoryDB.generateSessionId();
 
         // Step 5: Process and load the new data
-        processImportedData(parsedExcelData);
+        await processImportedData(parsedExcelData);
 
         // Step 6: Mark assignment as loaded in Firestore
         await firestoreDb.collection("assignments").doc(currentUser.uid).update({
@@ -2537,6 +3003,7 @@
 
     async function hasUnsavedWork() {
       if (scannedBarcodes.size === 0) return false;
+      if (isOnlineScanningMode() && currentFirestoreOperationId) return false;
       if (!firestoreDb || !currentUser) return true;
       try {
         const snapshot = await firestoreDb
@@ -2582,24 +3049,16 @@
       await saveProgress(true);
       const sessionPayload = buildCurrentSessionPayload();
       try {
-        await firestoreDb.collection("savedOperations").add({
-          operationName: fileName,
-          timestamp: Date.now(),
-          totalProducts: excelData.length > 1 ? excelData.length - 1 : 0,
-          scannedCount: scannedBarcodes.size,
-          remainingCount: remainingProducts.length,
-          auditors: [currentUser.displayName],
-          createdBy: currentUser.uid,
-          createdByName: currentUser.displayName,
-          driverId: "",
-          driverName: "",
-          driver: "",
-          excelData: JSON.stringify(excelData),
-          scannedProducts: JSON.stringify(sessionPayload.scannedProducts),
-          remainingProducts: JSON.stringify(remainingProducts),
-          remainingNotes: JSON.stringify(remainingNotes),
-          editedBarcodes: JSON.stringify(Array.from(editedBarcodes.entries()))
-        });
+        if (isOnlineScanningMode() || isOnlineOnlyMode()) {
+          await saveProgressOnline(sessionPayload, true);
+          return;
+        }
+        await firestoreDb.collection("savedOperations").add(buildFirestoreOperationPayload({
+          ...sessionPayload,
+          storageMode: "local",
+          isOnlineScanning: false,
+          operationStatus: computeOperationStatus(),
+        }));
       } catch (err) {
         console.error("triggerSaveOperation error:", err);
       }
@@ -2607,6 +3066,22 @@
 
     document.addEventListener("DOMContentLoaded", () => {
       initFirebase();
+      document.getElementById("onlineScanningToggle")?.addEventListener("change", async (event) => {
+        if (isOnlineOnlyMode()) {
+          event.target.checked = true;
+          return;
+        }
+        const enabled = !!event.target.checked;
+        setOnlineScanningMode(enabled);
+        if (excelData && excelData.length > 0) {
+          try {
+            await saveProgress(true);
+          } catch (err) {
+            console.error("Failed to switch scanning mode:", err);
+          }
+        }
+      });
+      updateOperationModeUI();
 
       // Listen for settings changes from other iframes/tabs
       window.addEventListener('appSettingsChanged', (e) => {
@@ -2708,6 +3183,15 @@
       const loginError = document.getElementById("loginError");
       const loginSpinner = document.getElementById("loginSpinner");
       const loadingScreen = document.getElementById("appLoadingScreen");
+      const loginOnlineOnlyToggle = document.getElementById("loginOnlineOnlyToggle");
+
+      if (loginOnlineOnlyToggle) {
+        loginOnlineOnlyToggle.checked = isOnlineOnlyMode();
+        loginOnlineOnlyToggle.addEventListener("change", (event) => {
+          persistOnlineOnlyPreference(!!event.target.checked);
+        });
+      }
+      updateOnlineOnlyUI();
 
       // Wire up the login button
       if (loginBtn) {
@@ -2715,6 +3199,7 @@
           loginError.classList.add("d-none");
           loginSpinner.classList.remove("d-none");
           loginBtn.disabled = true;
+          persistOnlineOnlyPreference(!!loginOnlineOnlyToggle?.checked);
           try {
             await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
             await firebase.auth().signInWithEmailAndPassword(loginEmail.value, loginPassword.value);
@@ -2828,17 +3313,27 @@
           // Start assignment listener
           startAssignmentListener();
 
-          // Initialize IndexedDB and recover latest session
-          await initializeProductInventoryStorage();
-          setupCrashProtection();
+          applyOnlineOnlyDefaults();
+          updateOnlineOnlyUI();
 
           let wasRestored = false;
-          if (currentUser.role !== "tracker") {
-            wasRestored = await restoreSessionFromFirestore();
-          }
+          if (isOnlineOnlyMode()) {
+            setupCrashProtection();
+            if (currentUser.role !== "tracker") {
+              wasRestored = await restoreSessionToMemoryFromFirestore();
+            }
+          } else {
+            // Initialize IndexedDB and recover latest session
+            await initializeProductInventoryStorage();
+            setupCrashProtection();
 
-          const idbRecovered = await loadProgress();
-          if (idbRecovered) wasRestored = true;
+            if (currentUser.role !== "tracker") {
+              wasRestored = await restoreSessionFromFirestore();
+            }
+
+            const idbRecovered = await loadProgress();
+            if (idbRecovered) wasRestored = true;
+          }
 
           // Run app initialization (updateStatistics etc.)
           initializeApp();
@@ -2899,8 +3394,11 @@
         } catch (err) {
           console.error("Auth state error:", err);
           await firebase.auth().signOut();
+          const isIdbError = /indexeddb|large.*value|quota/i.test(String(err.message || ""));
           if (loginError) {
-            loginError.textContent = "Authentication Error: " + err.message;
+            loginError.textContent = isIdbError
+              ? "Storage error on this device. Enable \"Use online-only mode\" on the login screen and try again."
+              : "Authentication Error: " + err.message;
             loginError.classList.remove("d-none");
           } else {
             alert("Authentication Error: " + err.message);
@@ -3197,8 +3695,9 @@
       document.getElementById("toggleTimestampColumnButton").addEventListener("click", () => {
         timestampColumnVisible = !timestampColumnVisible;
         AppSettings.save({ timestampColumnVisible }, firestoreDb, currentUser?.uid);
-        applyTimestampColumnVisibility();
-      });
+      applyTimestampColumnVisibility();
+      updateOnlineOnlyUI();
+    });
 
       document.getElementById("modeScan").addEventListener("change", (e) => {
         if (e.target.checked) inputMode = "scan";
@@ -3887,7 +4386,7 @@
       return filteredData;
     }
 
-    function processImportedData(parsedData) {
+    async function processImportedData(parsedData) {
       // Remove empty rows
       parsedData = parsedData.filter(row =>
         row.some(cell => cell !== null && cell !== undefined && cell !== '')
@@ -3923,7 +4422,13 @@
       browseModeScannedProducts = [];
       const productTableBody = document.getElementById("productTableBody");
       if (productTableBody) productTableBody.innerHTML = "";
+      currentSessionCreatedAt = Date.now();
       currentSessionId = ProductInventoryDB.generateSessionId();
+      currentFirestoreOperationId = "";
+      currentOnlineOperationOwnerUid = "";
+      currentOnlineOperationOwnerName = "";
+      lastOnlineSyncAt = null;
+      setOnlineScanningMode(getOnlineScanningToggleEnabled());
       // -----------------------------------
 
       renderTableHeaders();
@@ -3937,8 +4442,9 @@
         if (toggleBtn) toggleBtn.textContent = "Hide Remaining Products";
       }
 
-      saveProgress();
+      await saveProgress();
       updateStatistics();
+      updateOperationModeUI();
     }
 
     async function renderBarcodeManagerTable(searchTerm = "") {
@@ -4972,19 +5478,37 @@
       if (!excelData || excelData.length === 0) return Promise.resolve();
 
       const payload = buildCurrentSessionPayload();
-      const savePromise = ProductInventoryDB.saveSession(payload).catch((err) => {
+
+      if (!shouldUseIndexedDB()) {
+        return saveProgressOnline(payload, flushOnly).catch((err) => {
+          console.error("saveProgress online-only sync error:", err);
+        });
+      }
+
+      const localSavePromise = ProductInventoryDB.saveSession(payload).catch((err) => {
         console.error("saveProgress IndexedDB error:", err);
       });
 
-      if (flushOnly) return savePromise;
-      return savePromise;
+      const onlineSavePromise = isOnlineScanningMode()
+        ? localSavePromise.then(() => saveProgressOnline(payload, flushOnly)).catch((err) => {
+          console.error("saveProgress online sync error:", err);
+        })
+        : Promise.resolve();
+
+      if (flushOnly) return Promise.all([localSavePromise, onlineSavePromise]);
+      return Promise.all([localSavePromise, onlineSavePromise]);
     }
 
-    async function loadProgress(sessionData) {
-      await initializeProductInventoryStorage();
+    async function loadProgress(sessionData, options = {}) {
+      const skipIndexedDB = options.skipIndexedDB || !shouldUseIndexedDB();
+
+      if (!skipIndexedDB) {
+        await initializeProductInventoryStorage();
+      }
 
       let session = sessionData;
       if (!session) {
+        if (skipIndexedDB) return false;
         session = await ProductInventoryDB.getActiveSession();
       }
 
@@ -5049,6 +5573,7 @@
 
       showRemainingProducts();
       updateStatistics();
+      updateOperationModeUI();
 
       if (session.updatedAt) {
         const restoredDate = new Date(session.updatedAt);
@@ -5060,7 +5585,11 @@
           ":" +
           pad(restoredDate.getSeconds());
         const el = document.getElementById("saveStatusText");
-        if (el) el.textContent = "Last Saved: " + timeStr;
+        if (el) {
+          el.textContent = (isOnlineScanningMode() || isOnlineOnlyMode())
+            ? "Online Saved: " + timeStr
+            : "Last Saved: " + timeStr;
+        }
       }
 
       sessionRecoveredFromIDB = true;
@@ -5073,39 +5602,57 @@
         if (!proceed) return;
       }
       const confirmation = confirm(
-        "Are you sure you want to clear all scanned and remaining products?"
+        isOnlineOnlyMode()
+          ? "Are you sure you want to clear the current online session from this device?"
+          : "Are you sure you want to clear all scanned and remaining products?"
       );
       if (!confirmation) return;
 
       skipSaveOnUnload = true;
       try {
-        await initializeProductInventoryStorage();
-        const clearSessions = ProductInventoryDB.clearAllSessions || ProductInventoryDB.clearActiveSession;
-        if (typeof clearSessions !== "function") {
-          throw new Error("IndexedDB clear function is unavailable. Hard-refresh the page (Ctrl+Shift+R).");
-        }
-        await clearSessions.call(ProductInventoryDB);
-        if (typeof ProductInventoryDB.markSessionCleared === "function") {
-          await ProductInventoryDB.markSessionCleared();
+        if (shouldUseIndexedDB()) {
+          await initializeProductInventoryStorage();
+          const clearSessions = ProductInventoryDB.clearAllSessions || ProductInventoryDB.clearActiveSession;
+          if (typeof clearSessions !== "function") {
+            throw new Error("IndexedDB clear function is unavailable. Hard-refresh the page (Ctrl+Shift+R).");
+          }
+          await clearSessions.call(ProductInventoryDB);
+          if (typeof ProductInventoryDB.markSessionCleared === "function") {
+            await ProductInventoryDB.markSessionCleared();
+          }
+          if (typeof ProductInventoryDB.flushPendingWrites === "function") {
+            await ProductInventoryDB.flushPendingWrites();
+          }
         }
         await clearSessionFromFirestore();
-        if (typeof ProductInventoryDB.flushPendingWrites === "function") {
-          await ProductInventoryDB.flushPendingWrites();
-        }
 
         scannedBarcodes.clear();
         remainingProducts = [];
         browseModeScannedProducts = [];
         remainingNotes = {};
         excelData = [];
+        currentSessionCreatedAt = null;
         currentSessionId = null;
+        currentFirestoreOperationId = "";
         fileName = "Product Inventory";
+        if (!isOnlineOnlyMode()) {
+          setOnlineScanningMode(false);
+        } else {
+          applyOnlineOnlyDefaults();
+        }
 
         const productTableBody = document.getElementById("productTableBody");
         if (productTableBody) productTableBody.innerHTML = "";
         const remainingTableBody = document.getElementById("remainingTableBody");
         if (remainingTableBody) remainingTableBody.innerHTML = "";
         if (window.RemainingAlphabetFilter) RemainingAlphabetFilter.reset();
+
+        if (isOnlineOnlyMode()) {
+          skipSaveOnUnload = false;
+          updateStatistics();
+          updateOperationModeUI();
+          return;
+        }
 
         location.reload();
       } catch (err) {
@@ -5280,6 +5827,28 @@
             throw new Error("Invalid session file format.");
           }
 
+          if (isOnlineOnlyMode()) {
+            const validated = ProductInventoryDB.validateSession({
+              sessionId: ProductInventoryDB.generateSessionId(),
+              orderName: importedSession.fileName || "Imported_Session",
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              excelData: importedSession.excelData || [],
+              scannedProducts: importedSession.scannedProducts || [],
+              remainingProducts: importedSession.remainingProducts || [],
+              browseModeScannedProducts: [],
+              remainingNotes: importedSession.remainingNotes || {},
+              barcodeMappings: importedSession.editedBarcodes || [],
+              settings: importedSession.settings || {},
+              storageMode: "online",
+              isOnlineScanning: true,
+              isActive: true,
+            });
+            await loadProgress(validated.session, { skipIndexedDB: true });
+            alert("Session imported successfully.");
+            return;
+          }
+
           await initializeProductInventoryStorage();
           await ProductInventoryDB.clearActiveSession();
           await ProductInventoryDB.importSessionData({
@@ -5330,32 +5899,38 @@
       await saveProgress(true);
       const sessionPayload = buildCurrentSessionPayload();
       try {
-        const docRef = await firestoreDb.collection("savedOperations").add({
-          operationName,
-          timestamp: Date.now(),
-          totalProducts: excelData.length > 1 ? excelData.length - 1 : 0,
-          scannedCount: scannedBarcodes.size,
-          remainingCount: remainingProducts.length,
-          auditors: [auditorName],
-          driverId: "",
-          driverName: "",
-          driver: "",
-          createdBy: currentUser ? currentUser.uid : "unknown",
-          createdByName: currentUser ? currentUser.displayName : "Unknown",
-          excelData: JSON.stringify(excelData),
-          scannedProducts: JSON.stringify(sessionPayload.scannedProducts),
-          remainingProducts: JSON.stringify(remainingProducts),
-          remainingNotes: JSON.stringify(remainingNotes),
-          editedBarcodes: JSON.stringify(Array.from(editedBarcodes.entries()))
-        });
-        await ProductInventoryDB.saveSavedOperation({
-          id: docRef.id,
-          operationName,
-          timestamp: Date.now(),
-          scannedCount: scannedBarcodes.size,
-          remainingCount: remainingProducts.length,
-        });
-        alert("Review Operation saved online successfully.");
+        let docId = currentFirestoreOperationId;
+        if (isOnlineScanningMode() || isOnlineOnlyMode()) {
+          await saveProgressOnline({
+            ...sessionPayload,
+            auditors: [auditorName],
+          }, true);
+          docId = currentFirestoreOperationId;
+        } else {
+          const docRef = await firestoreDb.collection("savedOperations").add(buildFirestoreOperationPayload({
+            ...sessionPayload,
+            auditors: [auditorName],
+            storageMode: "local",
+            isOnlineScanning: false,
+            operationStatus: computeOperationStatus(),
+          }));
+          docId = docRef.id;
+        }
+        if (shouldUseIndexedDB()) {
+          await ProductInventoryDB.saveSavedOperation({
+            id: docId,
+            operationName,
+            timestamp: Date.now(),
+            scannedCount: scannedBarcodes.size,
+            remainingCount: remainingProducts.length,
+            storageMode: currentStorageMode,
+            isOnlineScanning: isOnlineScanningMode(),
+            operationStatus: computeOperationStatus(),
+          });
+        }
+        alert(isOnlineScanningMode() || isOnlineOnlyMode()
+          ? "Online scanning operation synced successfully."
+          : "Review Operation saved online successfully.");
         await checkForceAssignmentAfterSave();
       } catch (err) {
         console.error("Error saving operation:", err);
@@ -5380,7 +5955,29 @@
     document.getElementById("navMainAppFromOpsBtn").addEventListener("click", () => {
       document.getElementById("savedOperationsContainer").classList.add("d-none");
       document.getElementById("mainAppContainer").classList.remove("d-none");
+      if (savedOperationsUnsubscribe) {
+        savedOperationsUnsubscribe();
+        savedOperationsUnsubscribe = null;
+      }
     });
+
+    function getOperationModeBadge(op) {
+      if (op.isOnlineScanning || op.storageMode === "online") {
+        return '<span class="badge bg-primary">Online</span>';
+      }
+      return '<span class="badge bg-secondary">Local</span>';
+    }
+
+    function getOperationStatusBadge(op) {
+      const status = (op.operationStatus || ((op.remainingCount || 0) === 0 ? "completed" : "in_progress")).toLowerCase();
+      if (status === "completed") {
+        return '<span class="badge bg-success">Completed</span>';
+      }
+      if (status === "in_progress") {
+        return '<span class="badge bg-warning text-dark">In Progress</span>';
+      }
+      return '<span class="badge bg-secondary">Draft</span>';
+    }
 
     async function loadSavedOperations() {
       if (!firestoreDb) {
@@ -5388,23 +5985,28 @@
         return;
       }
       const tbody = document.getElementById("soTableBody");
-      tbody.innerHTML = '<tr><td colspan="8" class="text-center">Loading operations...</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="text-center">Loading operations...</td></tr>';
 
       try {
-        // ALL users (admin and normal) see ALL operations
-        const snapshot = await firestoreDb
+        if (savedOperationsUnsubscribe) {
+          savedOperationsUnsubscribe();
+        }
+        savedOperationsUnsubscribe = firestoreDb
           .collection("savedOperations")
           .orderBy("timestamp", "desc")
-          .get();
-
-        savedOperations = [];
-        snapshot.forEach(doc => {
-          savedOperations.push({ id: doc.id, ...doc.data() });
-        });
-        renderSavedOperationsTable();
+          .onSnapshot((snapshot) => {
+            savedOperations = [];
+            snapshot.forEach(doc => {
+              savedOperations.push({ id: doc.id, ...doc.data() });
+            });
+            renderSavedOperationsTable();
+          }, (err) => {
+            console.error("Error loading operations:", err);
+            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger">Failed to load operations.</td></tr>';
+          });
       } catch (err) {
         console.error("Error loading operations:", err);
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-danger">Failed to load operations.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger">Failed to load operations.</td></tr>';
       }
     }
 
@@ -5434,6 +6036,12 @@
 
         const tdName = document.createElement("td");
         tdName.textContent = op.operationName;
+
+        const tdMode = document.createElement("td");
+        tdMode.innerHTML = getOperationModeBadge(op);
+
+        const tdStatus = document.createElement("td");
+        tdStatus.innerHTML = getOperationStatusBadge(op);
 
         const tdAuditors = document.createElement("td");
         tdAuditors.textContent = (op.auditors && op.auditors.length > 0) ? op.auditors.join(", ") : "Unknown";
@@ -5477,6 +6085,8 @@
 
         tr.appendChild(tdSelect);
         tr.appendChild(tdName);
+        tr.appendChild(tdMode);
+        tr.appendChild(tdStatus);
         tr.appendChild(tdAuditors);
         tr.appendChild(tdDate);
         tr.appendChild(tdTotal);
@@ -5488,7 +6098,7 @@
       });
 
       if (totalOps === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center">No operations found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="text-center">No operations found.</td></tr>';
       }
 
       document.getElementById("soTotalOperations").textContent = totalOps;
@@ -5505,6 +6115,15 @@
       if (!confirm(`Are you sure you want to load "${op.operationName}"? Current unsaved progress will be replaced.`)) return;
 
       try {
+        if (isOnlineOnlyMode()) {
+          const session = ProductInventoryDB.buildSessionFromOperation(op);
+          await loadProgress(session, { skipIndexedDB: true });
+          document.getElementById("savedOperationsContainer").classList.add("d-none");
+          document.getElementById("mainAppContainer").classList.remove("d-none");
+          alert("Operation loaded successfully.");
+          return;
+        }
+
         await initializeProductInventoryStorage();
         await ProductInventoryDB.clearActiveSession();
         await ProductInventoryDB.importOperation(op);
@@ -5840,10 +6459,12 @@
 
         if (firestoreDb) {
           const docRef = await firestoreDb.collection("savedOperations").add(newOp);
-          await ProductInventoryDB.saveSavedOperation({
-            id: docRef.id,
-            ...newOp,
-          });
+          if (shouldUseIndexedDB()) {
+            await ProductInventoryDB.saveSavedOperation({
+              id: docRef.id,
+              ...newOp,
+            });
+          }
           alert("Merge successfully completed and saved.");
           // Clear selections
           document.querySelectorAll(".op-select-checkbox:checked").forEach(cb => cb.checked = false);
@@ -6131,9 +6752,13 @@
     window.addEventListener('message', (e) => {
       if (!e.data || typeof e.data !== 'object') return;
 
-      // Tracker loaded an operation into IndexedDB — reload data & activate tracker mode
+      // Tracker loaded an operation — reload data & activate tracker mode
       if (e.data.type === 'loadTrackerOperation') {
-        loadProgress();
+        if (isOnlineOnlyMode()) {
+          restoreSessionToMemoryFromFirestore();
+        } else {
+          loadProgress();
+        }
         // Activate search mode + show remaining (same as the on-load trackerMode block)
         inputMode = 'search';
         const modeSearch = document.getElementById('modeSearch');

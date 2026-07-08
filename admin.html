@@ -536,6 +536,8 @@
               <tr>
                 <th style="width:42px;"><input type="checkbox" id="opsSelectAll" class="form-check-input"></th>
                 <th>Operation Name</th>
+                <th>Mode</th>
+                <th>Status</th>
                 <th class="ops-col-created">Created By</th>
                 <th class="ops-col-auditors">Auditors</th>
                 <th class="ops-col-driver">Driver</th>
@@ -548,7 +550,7 @@
             </thead>
             <tbody id="opsTableBody">
               <tr>
-                <td colspan="10" class="text-center text-muted py-4">Loading operations...</td>
+                <td colspan="12" class="text-center text-muted py-4">Loading operations...</td>
               </tr>
             </tbody>
           </table>
@@ -1452,14 +1454,17 @@
 
     async function loadOperations() {
       const tbody = document.getElementById("opsTableBody");
-      tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading operations...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="12" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading operations...</td></tr>`;
       try {
-        const snapshot = await db.collection("savedOperations").orderBy("timestamp", "desc").get();
-        allOperations = [];
-        snapshot.forEach(doc => allOperations.push({ id: doc.id, ...doc.data() }));
-        renderOperationsTable();
+        db.collection("savedOperations").orderBy("timestamp", "desc").onSnapshot((snapshot) => {
+          allOperations = [];
+          snapshot.forEach(doc => allOperations.push({ id: doc.id, ...doc.data() }));
+          renderOperationsTable();
+        }, (err) => {
+          tbody.innerHTML = `<tr><td colspan="12" class="text-center text-danger py-4">Failed to load: ${err.message}</td></tr>`;
+        });
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">Failed to load: ${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="text-center text-danger py-4">Failed to load: ${err.message}</td></tr>`;
       }
     }
 
@@ -1483,6 +1488,13 @@
         const tr = document.createElement("tr");
         const dateStr = op.timestamp ? new Date(op.timestamp).toLocaleString() : "—";
         const auditors = (op.auditors && op.auditors.length) ? op.auditors.join(", ") : "—";
+        const modeBadge = (op.isOnlineScanning || op.storageMode === "online")
+          ? '<span class="badge bg-primary">Online</span>'
+          : '<span class="badge bg-secondary">Local</span>';
+        const statusRaw = (op.operationStatus || ((op.remainingCount || 0) === 0 ? "completed" : "in_progress")).toLowerCase();
+        const statusBadge = statusRaw === "completed"
+          ? '<span class="badge bg-success">Completed</span>'
+          : '<span class="badge bg-warning text-dark">In Progress</span>';
 
         const tdCb = document.createElement("td");
         const cb = document.createElement("input");
@@ -1495,6 +1507,12 @@
         tdName.className = "fw-semibold";
         tdName.textContent = op.operationName || "—";
 
+        const tdMode = document.createElement("td");
+        tdMode.innerHTML = modeBadge;
+
+        const tdStatus = document.createElement("td");
+        tdStatus.innerHTML = statusBadge;
+
         const tdCreated = document.createElement("td");
         tdCreated.className = "fs-small";
         tdCreated.textContent = op.createdByName || "—";
@@ -1505,6 +1523,8 @@
 
         tr.appendChild(tdCb);
         tr.appendChild(tdName);
+        tr.appendChild(tdMode);
+        tr.appendChild(tdStatus);
         tr.appendChild(tdCreated);
         tr.appendChild(tdAud);
         tr.appendChild(buildDriverSelectForOp(op));
@@ -1546,7 +1566,7 @@
       });
 
       if (shown === 0) {
-        tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-4">No operations found.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="text-center text-muted py-4">No operations found.</td></tr>`;
       }
 
       document.getElementById("opStatTotal").textContent = `Operations: ${shown}`;
