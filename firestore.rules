@@ -71,5 +71,10 @@ service cloud.firestore {
     match /barcodeMappings/{docId} {
       allow read, write: if isSignedIn();
     }
+
+    // Shared pack size mappings (barcode → pcs per pack)
+    match /packsMappings/{docId} {
+      allow read, write: if isSignedIn();
+    }
   }
 }
