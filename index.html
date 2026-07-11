@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -142,15 +142,6 @@
       font-size: 16px;
       /* Prevents iOS zoom on focus */
       padding: 10px;
-    }
-
-    /* Double-tap move mode — remaining rows */
-    body.double-tap-move-mode #remainingTableBody tr {
-      cursor: pointer;
-    }
-
-    body.double-tap-move-mode #remainingTableBody tr:active {
-      background-color: rgba(40, 167, 69, 0.2) !important;
     }
 
     #openSidebarButton {
@@ -434,18 +425,6 @@
       display: none !important;
     }
 
-    /* Packs Column Feature */
-    body:not(.show-packs-column) .packs-column {
-      display: none !important;
-    }
-
-    .packs-column {
-      font-weight: bold;
-      color: #0d6efd;
-      text-align: center;
-      background-color: rgba(13, 110, 253, 0.04);
-    }
-
     .received-qty-input {
       width: 70px;
       text-align: center;
@@ -580,19 +559,10 @@
         <label class="form-label fw-bold">Email</label>
         <input type="email" id="loginEmail" class="form-control form-control-lg" placeholder="Email address" />
       </div>
-      <div class="mb-3">
+      <div class="mb-4">
         <label class="form-label fw-bold">Password</label>
         <input type="password" id="loginPassword" class="form-control form-control-lg" placeholder="Password" />
       </div>
-      <div class="form-check mb-3">
-        <input class="form-check-input" type="checkbox" id="loginOnlineOnlyToggle">
-        <label class="form-check-label" for="loginOnlineOnlyToggle">
-          Use online-only mode (no local storage)
-        </label>
-      </div>
-      <p class="small text-muted mb-3">
-        Enable this on low-storage devices to avoid IndexedDB errors. Data is stored in the cloud only.
-      </p>
       <button id="loginBtn" class="btn btn-primary btn-lg w-100 fw-bold">
         <span id="loginSpinner" class="spinner-border spinner-border-sm d-none me-2" role="status"
           aria-hidden="true"></span>
@@ -659,13 +629,6 @@
       </button>
     </div>
 
-    <!-- Packs Manager Section -->
-    <div class="mb-3">
-      <button id="navPacksManagerBtn" class="btn btn-primary w-100" title="Open Packs Manager">
-        <i class="bi bi-box-seam"></i> Packs Manager
-      </button>
-    </div>
-
     <!-- Settings Section -->
     <div class="mb-3">
       <button id="navSettingsBtn" class="btn btn-primary w-100" title="Open Settings">
@@ -678,13 +641,6 @@
       <button id="toggleRemainingButton" class="btn btn-primary w-100" data-bs-toggle="tooltip"
         title="Show/Hide Remaining Products">
         <i class="bi bi-arrow-repeat"></i> Remaining Products
-      </button>
-    </div>
-
-    <div class="mb-3">
-      <button id="toggleDoubleTapMoveBtn" class="btn btn-outline-light w-100" data-bs-toggle="tooltip"
-        title="Double-tap a row in Remaining Products to move it to Scanned">
-        <i class="bi bi-hand-index-thumb"></i> <span id="toggleDoubleTapMoveBtnLabel">Double-Tap Move: Off</span>
       </button>
     </div>
 
@@ -743,13 +699,6 @@
     </div>
     <!-- Online Review Operations Section -->
     <div class="mb-3">
-      <div class="form-check form-switch text-white mb-2">
-        <input class="form-check-input" type="checkbox" id="onlineScanningToggle">
-        <label class="form-check-label fw-semibold" for="onlineScanningToggle">Online Scanning Mode</label>
-      </div>
-      <div class="small text-white-50 mb-2" id="onlineScanningToggleHint">
-        New imported orders save progress to Firestore and stay visible to all signed-in users.
-      </div>
       <button id="saveReviewOperationBtn" class="btn btn-primary w-100 mb-2" title="Save Review Operation">
         <i class="bi bi-cloud-upload"></i> Save Review Operation
       </button>
@@ -788,11 +737,6 @@
       <span id="sessionRestoredDetails" class="ms-1"></span>
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
-    <div id="onlineOnlyBanner" class="alert alert-primary alert-dismissible d-none" role="alert">
-      <i class="bi bi-cloud-check"></i>
-      <strong>Online-Only Mode:</strong> data is stored in the cloud only — no local IndexedDB on this device.
-      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    </div>
     <div id="assignmentBanner" class="alert alert-success alert-dismissible d-none shadow-sm" role="alert"
       style="cursor:pointer; border-left: 5px solid #198754;">
       📦 <strong>New inventory assigned by admin</strong> — Click here to load it.
@@ -811,7 +755,6 @@
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
     <h1 class="text-center mb-2" id="pageHeader">Product Inventory</h1>
-    <p class="text-center mb-2" id="operationModeBanner"></p>
     <p id="saveStatusIndicator" class="text-center mb-2">
       <i class="bi bi-hdd-network me-1"></i><span id="saveStatusText">Last Saved: --:--:--</span>
     </p>
@@ -930,57 +873,6 @@
           </tr>
         </thead>
         <tbody id="bmTableBody">
-          <!-- Populated via JS -->
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- Packs Manager Page Component -->
-  <div class="container responsive-container pt-3 mt-5 d-none" id="packsManagerContainer">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <h2>Packs Manager</h2>
-      <button id="navMainAppFromPacksBtn" class="btn btn-secondary">
-        <i class="bi bi-arrow-left"></i> Back to Inventory
-      </button>
-    </div>
-
-    <!-- Add/Update Pack Size Card -->
-    <div class="card mb-4 shadow-sm">
-      <div class="card-body">
-        <h5 class="card-title"><i class="bi bi-plus-circle"></i> Add/Update Pack Size</h5>
-        <div class="row g-2 align-items-center">
-          <div class="col-md-5">
-            <input type="text" id="pmBarcodeInput" class="form-control form-control-lg"
-              placeholder="Product Barcode">
-          </div>
-          <div class="col-md-5">
-            <input type="number" id="pmPcsInput" class="form-control form-control-lg" min="1"
-              placeholder="PCS per Pack">
-          </div>
-          <div class="col-md-2">
-            <button id="pmSaveMappingBtn" class="btn btn-primary w-100 btn-lg">Save</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="mb-3">
-      <input type="text" id="pmSearchInput" class="form-control form-control-lg"
-        placeholder="Search products by barcode or description...">
-    </div>
-
-    <div class="table-responsive">
-      <table class="table table-bordered table-hover mt-3">
-        <thead class="table-dark">
-          <tr>
-            <th>Barcode</th>
-            <th>Description</th>
-            <th>PCS per Pack</th>
-            <th style="width: 150px;">Actions</th>
-          </tr>
-        </thead>
-        <tbody id="pmTableBody">
           <!-- Populated via JS -->
         </tbody>
       </table>
@@ -1117,8 +1009,6 @@
           <tr>
             <th style="width: 50px;"><input type="checkbox" id="selectAllOps"></th>
             <th>Operation Name</th>
-            <th>Mode</th>
-            <th>Status</th>
             <th>Auditors</th>
             <th>Date & Time</th>
             <th>Total Products</th>
@@ -1305,7 +1195,6 @@
     let browseModeScannedProducts = [];
     let remainingProducts = [];
     let fileName = "Product Inventory"; // Default file name
-    let currentSessionCreatedAt = null;
     let currentSessionId = null;
     let storageInitialized = false;
     let sessionRecoveredFromIDB = false;
@@ -1317,19 +1206,10 @@
     const PRIVATE_SHEETS_CACHE_TTL_MS = 5 * 60 * 1000;
     let privateSheetsCacheIndex = { ts: 0, names: [] };
     let focusEnabled = AppSettings.get().focusEnabled; // State variable to track focus mode
-    let doubleTapMoveEnabled = !!AppSettings.get().doubleTapMoveEnabled;
-    const doubleTapMoveState = {
-      lastTr: null,
-      lastTime: 0,
-      lockUntil: 0,
-      lastTouchHandledAt: 0,
-      bound: false,
-    };
     let hiddenColumns = []; // Track hidden columns
     let remainingNotesColumnVisible = AppSettings.get().remainingNotesColumnVisible;
     let remainingNotes = {}; // row key (barcode) -> note text for remaining table only
     let editedBarcodes = new Map(); // Store edited barcodes
-    let pcsPerPack = new Map(); // Store pcs per pack configurations: barcode -> pcs
     let speechInitialized = false;
     let barcodeNotFoundHideTimeoutId = null;
     let descriptionWarningHideTimeoutId = null;
@@ -1339,15 +1219,6 @@
     let inputMode = "scan"; // scan or search
     let firestoreDb = null;
     let assignmentUnsubscribe = null; // Holds the Firestore real-time listener unsubscribe fn
-    let savedOperationsUnsubscribe = null;
-    let currentStorageMode = "local";
-    let currentFirestoreOperationId = "";
-    let currentOnlineOperationOwnerUid = "";
-    let currentOnlineOperationOwnerName = "";
-    let currentOperationStatus = "draft";
-    let lastOnlineSyncAt = null;
-    const ONLINE_ONLY_MODE_KEY = "onlineOnlyMode";
-    const PENDING_ONLINE_OPERATION_KEY = "pendingOnlineOperationId";
 
     // Proxy to shared AppSettings module — the standalone settings.html page
     // is the canonical settings UI. This getter keeps legacy code working.
@@ -1371,174 +1242,6 @@
       const now = new Date();
       const pad = (n) => n.toString().padStart(2, '0');
       return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
-    }
-
-    function getOnlineScanningToggleEnabled() {
-      if (isOnlineOnlyMode()) return true;
-      return !!document.getElementById("onlineScanningToggle")?.checked;
-    }
-
-    function isOnlineOnlyMode() {
-      try {
-        return localStorage.getItem(ONLINE_ONLY_MODE_KEY) === "true";
-      } catch (_) {
-        return false;
-      }
-    }
-
-    function shouldUseIndexedDB() {
-      return !isOnlineOnlyMode();
-    }
-
-    function persistOnlineOnlyPreference(enabled) {
-      try {
-        localStorage.setItem(ONLINE_ONLY_MODE_KEY, enabled ? "true" : "false");
-      } catch (err) {
-        console.warn("Failed to persist online-only preference:", err);
-      }
-    }
-
-    function applyOnlineOnlyDefaults() {
-      if (!isOnlineOnlyMode()) return;
-      setOnlineScanningMode(true);
-      updateOnlineOnlyUI();
-    }
-
-    function updateOnlineOnlyUI() {
-      const banner = document.getElementById("onlineOnlyBanner");
-      const loginToggle = document.getElementById("loginOnlineOnlyToggle");
-      const sidebarToggle = document.getElementById("onlineScanningToggle");
-      const clearBtn = document.getElementById("clearStorageButton");
-
-      if (loginToggle) loginToggle.checked = isOnlineOnlyMode();
-      if (banner) {
-        banner.classList.toggle("d-none", !isOnlineOnlyMode());
-      }
-      if (sidebarToggle) {
-        sidebarToggle.checked = true;
-        sidebarToggle.disabled = isOnlineOnlyMode();
-      }
-      if (clearBtn) {
-        if (isOnlineOnlyMode()) {
-          clearBtn.style.display = "";
-          clearBtn.innerHTML = '<i class="bi bi-trash"></i> Clear Session';
-          clearBtn.title = "Clear current online session on this device";
-        } else {
-          clearBtn.style.display = "";
-          clearBtn.innerHTML = '<i class="bi bi-trash"></i> Clear Storage';
-          clearBtn.title = "Clear Local Storage";
-        }
-      }
-      updateOperationModeUI();
-    }
-
-    function isOnlineScanningMode() {
-      return currentStorageMode === "online";
-    }
-
-    function canCurrentUserEditOnlineOperation() {
-      if (!isOnlineScanningMode()) return true;
-      if (!currentUser) return false;
-      return currentUser.uid === currentOnlineOperationOwnerUid;
-    }
-
-    function getCurrentOperationModeLabel() {
-      return isOnlineScanningMode() ? "Online Scanning" : "Local Scanning";
-    }
-
-    function computeOperationStatus() {
-      if (!excelData || excelData.length === 0) return "draft";
-      return remainingProducts.length === 0 ? "completed" : "in_progress";
-    }
-
-    function updateOperationModeUI() {
-      const banner = document.getElementById("operationModeBanner");
-      const toggle = document.getElementById("onlineScanningToggle");
-      const hint = document.getElementById("onlineScanningToggleHint");
-      if (toggle) {
-        toggle.checked = isOnlineScanningMode();
-      }
-      if (hint) {
-        if (isOnlineOnlyMode()) {
-          hint.textContent = "Online-only login: all orders sync to Firestore only (no local storage).";
-        } else {
-          hint.textContent = isOnlineScanningMode()
-            ? "This order syncs progress to Firestore and appears in shared saved operations."
-            : "This order saves locally in IndexedDB until you save it online manually.";
-        }
-      }
-      if (!banner) return;
-
-      if (!excelData || excelData.length === 0) {
-        banner.innerHTML = "";
-        return;
-      }
-
-      const statusLabel = computeOperationStatus() === "completed" ? "Completed" : "In Progress";
-      const ownerLabel = currentOnlineOperationOwnerName || (currentUser ? currentUser.displayName : "Unknown");
-
-      if (isOnlineScanningMode()) {
-        const readOnlyNote = canCurrentUserEditOnlineOperation()
-          ? "You are the active scanner."
-          : `Read only. ${ownerLabel} is the active scanner.`;
-        banner.innerHTML = `
-          <span class="badge bg-primary me-2"><i class="bi bi-cloud-check"></i> Online Scanning</span>
-          <span class="badge bg-${statusLabel === "Completed" ? "success" : "warning text-dark"} me-2">${statusLabel}</span>
-          <span class="small text-muted">${escHtml(readOnlyNote)}</span>
-        `;
-      } else {
-        banner.innerHTML = `<span class="badge bg-secondary"><i class="bi bi-hdd"></i> Local Scanning</span>`;
-      }
-    }
-
-    function buildFirestoreOperationPayload(sessionPayload) {
-      const payload = sessionPayload || buildCurrentSessionPayload();
-      const operationStatus = payload.operationStatus || computeOperationStatus();
-      const ownerUid = payload.scanOwnerUid || (currentUser ? currentUser.uid : "");
-      const ownerName = payload.scanOwnerName || (currentUser ? currentUser.displayName : "Unknown");
-      const auditors = Array.isArray(payload.auditors) && payload.auditors.length > 0
-        ? payload.auditors
-        : [ownerName];
-      return {
-        operationName: fileName,
-        timestamp: payload.createdAt || Date.now(),
-        updatedAt: Date.now(),
-        totalProducts: payload.statistics?.totalProducts || (excelData.length > 1 ? excelData.length - 1 : 0),
-        scannedCount: payload.statistics?.scannedCount || scannedBarcodes.size,
-        remainingCount: payload.statistics?.remainingCount || remainingProducts.length,
-        auditors,
-        createdBy: currentUser ? currentUser.uid : ownerUid || "unknown",
-        createdByName: currentUser ? currentUser.displayName : ownerName,
-        scanOwnerUid: ownerUid,
-        scanOwnerName: ownerName,
-        storageMode: payload.storageMode || currentStorageMode,
-        isOnlineScanning: payload.isOnlineScanning === true || isOnlineScanningMode(),
-        operationStatus,
-        driverId: payload.driverId || "",
-        driverName: payload.driverName || "",
-        driver: payload.driver || "",
-        excelData: JSON.stringify(payload.excelData || excelData),
-        scannedProducts: JSON.stringify(payload.scannedProducts || getScannedProductsSnapshot()),
-        remainingProducts: JSON.stringify(payload.remainingProducts || remainingProducts),
-        remainingNotes: JSON.stringify(payload.remainingNotes || remainingNotes),
-        editedBarcodes: JSON.stringify(payload.barcodeMappings || Array.from(editedBarcodes.entries()))
-      };
-    }
-
-    function setOnlineScanningMode(enabled) {
-      currentStorageMode = enabled ? "online" : "local";
-      if (!enabled) {
-        currentFirestoreOperationId = "";
-        currentOnlineOperationOwnerUid = "";
-        currentOnlineOperationOwnerName = "";
-        lastOnlineSyncAt = null;
-      } else if (currentUser) {
-        currentOnlineOperationOwnerUid = currentOnlineOperationOwnerUid || currentUser.uid;
-        currentOnlineOperationOwnerName = currentOnlineOperationOwnerName || currentUser.displayName;
-      }
-      currentOperationStatus = computeOperationStatus();
-      updateOperationModeUI();
-      applyUserRestrictions();
     }
 
     function formatTimestampForDisplay(timestamp) {
@@ -1696,24 +1399,6 @@
       button.innerHTML = focusEnabled
         ? '<i class="bi bi-bullseye"></i> Focus on Added: On'
         : '<i class="bi bi-bullseye"></i> Focus on Added: Off';
-    }
-
-    function isDoubleTapMoveEnabled() {
-      return !!doubleTapMoveEnabled;
-    }
-
-    function updateDoubleTapMoveButton() {
-      const btn = document.getElementById("toggleDoubleTapMoveBtn");
-      const label = document.getElementById("toggleDoubleTapMoveBtnLabel");
-      if (!btn || !label) return;
-      const dict = window.AppSettings.getDictionary();
-      const on = isDoubleTapMoveEnabled();
-      label.textContent = on
-        ? (dict["Double-Tap Move: On"] || "Double-Tap Move: On")
-        : (dict["Double-Tap Move: Off"] || "Double-Tap Move: Off");
-      btn.classList.toggle("btn-success", on);
-      btn.classList.toggle("btn-outline-light", !on);
-      document.body.classList.toggle("double-tap-move-mode", on);
     }
 
     function updateRemainingButtonVisibility() {
@@ -1943,24 +1628,10 @@
       const importBtn = document.getElementById("navDataImportBtn");
       if (importBtn) importBtn.style.display = effective.disableImport ? "none" : "";
 
-      const onlineToggle = document.getElementById("onlineScanningToggle");
-      if (onlineToggle) {
-        onlineToggle.disabled = isOnlineScanningMode() && !!currentFirestoreOperationId;
-      }
-
-      const saveReviewBtn = document.getElementById("saveReviewOperationBtn");
-      if (saveReviewBtn) {
-        saveReviewBtn.disabled = !!effective.readOnly || (isOnlineScanningMode() && !canCurrentUserEditOnlineOperation());
-      }
-
       const barcodeInput = document.getElementById("barcodeInput");
       const fixedBarcodeInput = document.getElementById("fixedBarcodeInput");
       if (barcodeInput) barcodeInput.disabled = !!effective.readOnly;
       if (fixedBarcodeInput) fixedBarcodeInput.disabled = !!effective.readOnly;
-      if (isOnlineScanningMode() && !canCurrentUserEditOnlineOperation()) {
-        if (barcodeInput) barcodeInput.disabled = true;
-        if (fixedBarcodeInput) fixedBarcodeInput.disabled = true;
-      }
 
       const toggleTimestampBtn = document.getElementById("toggleTimestampColumnButton");
       if (toggleTimestampBtn) toggleTimestampBtn.style.display = effective.hideTimestampColumn ? "none" : "";
@@ -1971,7 +1642,6 @@
       applySourceColumnVisibility();
       applyActionColumnVisibility();
       applyTimestampColumnVisibility();
-      updateOperationModeUI();
     }
 
     function updateVoiceButtonText() {
@@ -2142,11 +1812,8 @@
       }, 1500);
     }
 
+    // Load edited barcodes from IndexedDB (fallback: legacy localStorage during migration)
     async function loadEditedBarcodesFromLocal() {
-      if (!shouldUseIndexedDB()) {
-        editedBarcodes = new Map();
-        return;
-      }
       try {
         await ProductInventoryDB.init();
         const mappings = await ProductInventoryDB.getBarcodeMappings();
@@ -2164,146 +1831,12 @@
 
     // Save edited barcodes to IndexedDB immediately
     function saveEditedBarcodesToLocal() {
-      if (!shouldUseIndexedDB()) {
-        if (currentSessionId && excelData.length > 0) {
-          saveProgress();
-        }
-        return;
-      }
       const entries = [...editedBarcodes.entries()];
       ProductInventoryDB.saveBarcodeMappings(entries).catch((err) => {
         console.error("Failed to save barcode mappings to IndexedDB:", err);
       });
       if (currentSessionId) {
         saveProgress();
-      }
-    }
-
-    /** Load pcsPerPack from Firestore; fall back to IndexedDB / localStorage. */
-    async function loadPcsPerPackFromFirestore() {
-      if (!firestoreDb) {
-        await loadPcsPerPackFromLocal();
-        return;
-      }
-      try {
-        const snapshot = await firestoreDb.collection("packsMappings").get();
-        const newMap = new Map();
-        snapshot.forEach((doc) => {
-          const data = doc.data() || {};
-          const barcode = (data.barcode || doc.id || "").toString().trim();
-          const pcs = parseInt(data.pcs, 10);
-          if (barcode && pcs > 0) {
-            newMap.set(barcode, pcs);
-          }
-        });
-        pcsPerPack = newMap;
-        savePcsPerPackToLocal();
-      } catch (err) {
-        console.error("Failed to load packs mappings from Firestore:", err);
-        await loadPcsPerPackFromLocal();
-      }
-    }
-
-    /** Real-time listener: keeps pcsPerPack in sync across all devices. */
-    function subscribeToPacksMappings() {
-      if (!firestoreDb) return;
-      try {
-        firestoreDb.collection("packsMappings").onSnapshot(
-          (snapshot) => {
-            const newMap = new Map();
-            snapshot.forEach((doc) => {
-              const data = doc.data() || {};
-              const barcode = (data.barcode || doc.id || "").toString().trim();
-              const pcs = parseInt(data.pcs, 10);
-              if (barcode && pcs > 0) {
-                newMap.set(barcode, pcs);
-              }
-            });
-            pcsPerPack = newMap;
-            savePcsPerPackToLocal();
-            refreshPacksColumnsInTables();
-          },
-          (err) => {
-            console.error("Realtime packs mapping subscription error:", err);
-          }
-        );
-      } catch (err) {
-        console.error("Failed to subscribe to packs mappings:", err);
-      }
-    }
-
-    /** Persist a single barcode→pcs pair to Firestore + local cache. */
-    async function savePackMappingToFirestore(barcode, pcs) {
-      if (!firestoreDb) throw new Error("Firestore not available");
-      await firestoreDb.collection("packsMappings").doc(barcode).set({ barcode, pcs });
-    }
-
-    /** Delete a single barcode pack mapping from Firestore. */
-    async function deletePackMappingFromFirestore(barcode) {
-      if (!firestoreDb) throw new Error("Firestore not available");
-      await firestoreDb.collection("packsMappings").doc(barcode).delete();
-    }
-
-    async function loadPcsPerPackFromLocal() {
-      if (!shouldUseIndexedDB()) {
-        pcsPerPack = new Map();
-        return;
-      }
-      try {
-        await ProductInventoryDB.init();
-        const mappings = await ProductInventoryDB.getPcsPerPackMappings();
-        if (mappings.length > 0) {
-          pcsPerPack = new Map(mappings);
-          return;
-        }
-      } catch (err) {
-        console.warn("IndexedDB pcsPerPack load failed:", err);
-      }
-      const savedPcsPerPack =
-        JSON.parse(localStorage.getItem("pcsPerPack") || "[]");
-      pcsPerPack = new Map(savedPcsPerPack);
-    }
-
-    function savePcsPerPackToLocal() {
-      if (!shouldUseIndexedDB()) {
-        localStorage.setItem("pcsPerPack", JSON.stringify([...pcsPerPack.entries()]));
-        return;
-      }
-      const entries = [...pcsPerPack.entries()];
-      ProductInventoryDB.savePcsPerPackMappings(entries).catch((err) => {
-        console.error("Failed to save pcsPerPack mappings to IndexedDB:", err);
-      });
-      localStorage.setItem("pcsPerPack", JSON.stringify(entries));
-    }
-
-    function calculatePacks(barcode, quantityStr) {
-      if (!barcode || quantityStr === undefined || quantityStr === null || quantityStr === "") return "";
-      const normalizedBarcode = normalizeBarcode(barcode);
-      const pcs = pcsPerPack.get(normalizedBarcode);
-      if (!pcs || pcs <= 0) return "";
-      const qty = parseFloat(quantityStr);
-      if (isNaN(qty)) return "";
-      const packs = qty / pcs;
-      return Number(packs.toFixed(2));
-    }
-
-    function refreshPacksColumnsInTables() {
-      const scannedTableBody = document.getElementById("productTableBody");
-      if (scannedTableBody) {
-        Array.from(scannedTableBody.rows).forEach(row => {
-          const barcode = row.dataset.barcode;
-          const packsCell = row.querySelector(".packs-column");
-          if (packsCell) {
-            const qtyCell = row.querySelector("td.col-2");
-            if (qtyCell) {
-              packsCell.textContent = calculatePacks(barcode, qtyCell.textContent);
-            }
-          }
-        });
-      }
-
-      if (excelData && excelData.length > 0) {
-        showRemainingProducts();
       }
     }
 
@@ -2336,7 +1869,7 @@
       return {
         sessionId: currentSessionId,
         orderName: fileName,
-        createdAt: currentSessionCreatedAt || Date.now(),
+        createdAt: Date.now(),
         updatedAt: Date.now(),
         excelData,
         scannedProducts: getScannedProductsSnapshot(),
@@ -2355,13 +1888,6 @@
           timestampColumnVisible,
           remainingNotesColumnVisible,
         },
-        storageMode: isOnlineOnlyMode() ? "online" : currentStorageMode,
-        isOnlineScanning: isOnlineOnlyMode() || isOnlineScanningMode(),
-        firestoreOperationId: currentFirestoreOperationId,
-        scanOwnerUid: currentOnlineOperationOwnerUid || (currentUser ? currentUser.uid : ""),
-        scanOwnerName: currentOnlineOperationOwnerName || (currentUser ? currentUser.displayName : ""),
-        operationStatus: computeOperationStatus(),
-        lastOnlineSyncAt,
         isActive: true,
       };
     }
@@ -2370,18 +1896,11 @@
       if (!session) return false;
 
       currentSessionId = session.sessionId;
-      currentSessionCreatedAt = session.createdAt || Date.now();
       fileName = session.orderName || session.fileName || "Product Inventory";
       excelData = session.excelData || [];
       remainingProducts = session.remainingProducts || [];
       remainingNotes = session.remainingNotes || {};
       browseModeScannedProducts = session.browseModeScannedProducts || [];
-      currentStorageMode = session.storageMode === "online" || session.isOnlineScanning ? "online" : "local";
-      currentFirestoreOperationId = session.firestoreOperationId || "";
-      currentOnlineOperationOwnerUid = session.scanOwnerUid || "";
-      currentOnlineOperationOwnerName = session.scanOwnerName || "";
-      currentOperationStatus = session.operationStatus || computeOperationStatus();
-      lastOnlineSyncAt = session.lastOnlineSyncAt || null;
 
       if (session.barcodeMappings && session.barcodeMappings.length > 0) {
         editedBarcodes = new Map(session.barcodeMappings);
@@ -2406,7 +1925,6 @@
     }
 
     async function initializeProductInventoryStorage() {
-      if (!shouldUseIndexedDB()) return;
       if (storageInitialized) return;
       storageInitialized = true;
 
@@ -2443,105 +1961,6 @@
       window.addEventListener("pagehide", () => {
         flushSave();
       });
-    }
-
-    async function ensureOnlineOperationInitialized(sessionPayload) {
-      if (!isOnlineScanningMode() && !isOnlineOnlyMode()) return null;
-      if (!firestoreDb || !currentUser) {
-        throw new Error("Online scanning requires a signed-in user and Firestore.");
-      }
-      if (currentFirestoreOperationId) {
-        return firestoreDb.collection("savedOperations").doc(currentFirestoreOperationId);
-      }
-
-      const payload = sessionPayload || buildCurrentSessionPayload();
-      currentOnlineOperationOwnerUid = currentOnlineOperationOwnerUid || currentUser.uid;
-      currentOnlineOperationOwnerName = currentOnlineOperationOwnerName || currentUser.displayName;
-      currentOperationStatus = payload.operationStatus || computeOperationStatus();
-
-      const docRef = await firestoreDb.collection("savedOperations").add(
-        buildFirestoreOperationPayload({
-          ...payload,
-          scanOwnerUid: currentOnlineOperationOwnerUid,
-          scanOwnerName: currentOnlineOperationOwnerName,
-          storageMode: "online",
-          isOnlineScanning: true,
-          operationStatus: currentOperationStatus,
-        })
-      );
-
-      currentFirestoreOperationId = docRef.id;
-      lastOnlineSyncAt = Date.now();
-
-      if (shouldUseIndexedDB()) {
-        await ProductInventoryDB.saveSavedOperation({
-          id: docRef.id,
-          operationName: fileName,
-          timestamp: payload.createdAt || Date.now(),
-          updatedAt: lastOnlineSyncAt,
-          scannedCount: scannedBarcodes.size,
-          remainingCount: remainingProducts.length,
-          storageMode: "online",
-          isOnlineScanning: true,
-          operationStatus: currentOperationStatus,
-          scanOwnerUid: currentOnlineOperationOwnerUid,
-          scanOwnerName: currentOnlineOperationOwnerName,
-        });
-
-        await ProductInventoryDB.saveSession(buildCurrentSessionPayload(), { skipStatus: true });
-      }
-      updateOperationModeUI();
-      applyUserRestrictions();
-      return docRef;
-    }
-
-    async function saveProgressOnline(sessionPayload, flushOnly) {
-      if (!isOnlineScanningMode() && !isOnlineOnlyMode()) return Promise.resolve();
-      if (!firestoreDb || !currentUser) return Promise.resolve();
-      if (!canCurrentUserEditOnlineOperation()) return Promise.resolve();
-
-      const payload = sessionPayload || buildCurrentSessionPayload();
-      const docRef = await ensureOnlineOperationInitialized(payload);
-      currentOperationStatus = payload.operationStatus || computeOperationStatus();
-
-      await docRef.set(
-        buildFirestoreOperationPayload({
-          ...payload,
-          firestoreOperationId: currentFirestoreOperationId,
-          storageMode: "online",
-          isOnlineScanning: true,
-          scanOwnerUid: currentOnlineOperationOwnerUid || currentUser.uid,
-          scanOwnerName: currentOnlineOperationOwnerName || currentUser.displayName,
-          operationStatus: currentOperationStatus,
-        }),
-        { merge: true }
-      );
-
-      lastOnlineSyncAt = Date.now();
-      if (shouldUseIndexedDB()) {
-        await ProductInventoryDB.saveSavedOperation({
-          id: currentFirestoreOperationId,
-          operationName: fileName,
-          timestamp: payload.createdAt || Date.now(),
-          updatedAt: lastOnlineSyncAt,
-          scannedCount: scannedBarcodes.size,
-          remainingCount: remainingProducts.length,
-          storageMode: "online",
-          isOnlineScanning: true,
-          operationStatus: currentOperationStatus,
-          scanOwnerUid: currentOnlineOperationOwnerUid,
-          scanOwnerName: currentOnlineOperationOwnerName,
-        });
-      }
-
-      if (!flushOnly) {
-        const el = document.getElementById("saveStatusText");
-        const indicator = document.getElementById("saveStatusIndicator");
-        indicator?.classList.remove("saving");
-        if (el) el.textContent = "Online Saved: " + getFormattedTimestamp();
-      }
-      updateOperationModeUI();
-      applyUserRestrictions();
     }
 
     async function loadBarcodeMappingsFromFirestore() {
@@ -2621,12 +2040,6 @@
             remainingProducts: JSON.stringify(sessionPayload.remainingProducts),
             remainingNotes: JSON.stringify(sessionPayload.remainingNotes),
             editedBarcodes: JSON.stringify(sessionPayload.barcodeMappings),
-            storageMode: isOnlineOnlyMode() ? "online" : (sessionPayload.storageMode || "local"),
-            isOnlineScanning: isOnlineOnlyMode() || sessionPayload.isOnlineScanning === true,
-            firestoreOperationId: sessionPayload.firestoreOperationId || "",
-            scanOwnerUid: sessionPayload.scanOwnerUid || "",
-            scanOwnerName: sessionPayload.scanOwnerName || "",
-            operationStatus: sessionPayload.operationStatus || computeOperationStatus(),
             savedAt: Date.now()
           }
         };
@@ -2735,7 +2148,7 @@
         await ProductInventoryDB.saveSession({
           sessionId,
           orderName: lastSession.fileName || "Product Inventory",
-          createdAt: lastSession.savedAt || Date.now(),
+          createdAt: Date.now(),
           updatedAt: Date.now(),
           excelData: parsedExcel,
           scannedProducts: parsedScanned,
@@ -2743,12 +2156,6 @@
           remainingNotes: parsedNotes,
           barcodeMappings: parsedMappings,
           browseModeScannedProducts: [],
-          storageMode: lastSession.storageMode === "online" || lastSession.isOnlineScanning ? "online" : "local",
-          isOnlineScanning: lastSession.isOnlineScanning === true,
-          firestoreOperationId: lastSession.firestoreOperationId || "",
-          scanOwnerUid: lastSession.scanOwnerUid || "",
-          scanOwnerName: lastSession.scanOwnerName || "",
-          operationStatus: lastSession.operationStatus || "in_progress",
           isActive: true,
         });
 
@@ -2757,109 +2164,6 @@
 
       } catch (err) {
         console.error("Failed to restore session from Firestore:", err);
-        return false;
-      }
-    }
-
-    function buildSessionFromLastSession(lastSession) {
-      let parsedExcel = [];
-      let parsedScanned = [];
-      let parsedRemaining = [];
-      let parsedNotes = {};
-      let parsedMappings = [];
-
-      try {
-        parsedExcel =
-          typeof lastSession.excelData === "string"
-            ? JSON.parse(lastSession.excelData)
-            : lastSession.excelData || [];
-      } catch (_) { /* ignore */ }
-      try {
-        parsedScanned =
-          typeof lastSession.scannedProducts === "string"
-            ? JSON.parse(lastSession.scannedProducts)
-            : lastSession.scannedProducts || [];
-      } catch (_) { /* ignore */ }
-      try {
-        parsedRemaining =
-          typeof lastSession.remainingProducts === "string"
-            ? JSON.parse(lastSession.remainingProducts)
-            : lastSession.remainingProducts || [];
-      } catch (_) { /* ignore */ }
-      try {
-        parsedNotes =
-          typeof lastSession.remainingNotes === "string"
-            ? JSON.parse(lastSession.remainingNotes)
-            : lastSession.remainingNotes || {};
-      } catch (_) { /* ignore */ }
-      try {
-        parsedMappings =
-          typeof lastSession.editedBarcodes === "string"
-            ? JSON.parse(lastSession.editedBarcodes)
-            : lastSession.editedBarcodes || [];
-      } catch (_) { /* ignore */ }
-
-      const sessionId = ProductInventoryDB.generateSessionId();
-      const now = Date.now();
-      const validated = ProductInventoryDB.validateSession({
-        sessionId,
-        orderName: lastSession.fileName || "Product Inventory",
-        createdAt: lastSession.savedAt || now,
-        updatedAt: now,
-        excelData: parsedExcel,
-        scannedProducts: parsedScanned,
-        remainingProducts: parsedRemaining,
-        remainingNotes: parsedNotes,
-        barcodeMappings: parsedMappings,
-        browseModeScannedProducts: [],
-        storageMode: lastSession.storageMode === "online" || lastSession.isOnlineScanning ? "online" : "local",
-        isOnlineScanning: lastSession.isOnlineScanning === true || lastSession.storageMode === "online",
-        firestoreOperationId: lastSession.firestoreOperationId || "",
-        scanOwnerUid: lastSession.scanOwnerUid || "",
-        scanOwnerName: lastSession.scanOwnerName || "",
-        operationStatus: lastSession.operationStatus || "in_progress",
-        isActive: true,
-      });
-      return validated.session;
-    }
-
-    async function restoreSessionToMemoryFromFirestore() {
-      if (!firestoreDb || !currentUser) return false;
-
-      try {
-        const pendingOpId = localStorage.getItem(PENDING_ONLINE_OPERATION_KEY);
-        if (pendingOpId) {
-          localStorage.removeItem(PENDING_ONLINE_OPERATION_KEY);
-          const opDoc = await firestoreDb.collection("savedOperations").doc(pendingOpId).get();
-          if (opDoc.exists) {
-            const session = ProductInventoryDB.buildSessionFromOperation({ id: opDoc.id, ...opDoc.data() });
-            return loadProgress(session, { skipIndexedDB: true });
-          }
-        }
-
-        const userDoc = await firestoreDb.collection("users").doc(currentUser.uid).get();
-        if (!userDoc.exists) return false;
-
-        const lastSession = userDoc.data().lastSession;
-        if (!lastSession || lastSession.cleared === true) return false;
-        if (!lastSession.excelData || lastSession.excelData === "[]") return false;
-
-        if (lastSession.firestoreOperationId) {
-          const opDoc = await firestoreDb
-            .collection("savedOperations")
-            .doc(lastSession.firestoreOperationId)
-            .get();
-          if (opDoc.exists) {
-            const session = ProductInventoryDB.buildSessionFromOperation({ id: opDoc.id, ...opDoc.data() });
-            return loadProgress(session, { skipIndexedDB: true });
-          }
-        }
-
-        const session = buildSessionFromLastSession(lastSession);
-        if (!session || !session.excelData || session.excelData.length === 0) return false;
-        return loadProgress(session, { skipIndexedDB: true });
-      } catch (err) {
-        console.error("Failed to restore session to memory from Firestore:", err);
         return false;
       }
     }
@@ -2889,9 +2193,7 @@
       currentUser = null;
 
       // Clear active session from IndexedDB
-      if (shouldUseIndexedDB()) {
-        await ProductInventoryDB.clearActiveSession();
-      }
+      await ProductInventoryDB.clearActiveSession();
 
       // Reset in-memory state
       scannedBarcodes.clear();
@@ -2899,10 +2201,7 @@
       browseModeScannedProducts = [];
       remainingNotes = {};
       excelData = [];
-      currentSessionCreatedAt = null;
       fileName = "Product Inventory";
-      setOnlineScanningMode(false);
-      currentSessionId = null;
 
       // Reset CSS
       const root = document.documentElement;
@@ -2920,7 +2219,6 @@
       document.getElementById("dataImportContainer").classList.add("d-none");
       document.getElementById("savedOperationsContainer").classList.add("d-none");
       document.getElementById("settingsContainer").classList.add("d-none");
-      document.getElementById("packsManagerContainer").classList.add("d-none");
       document.getElementById("openSidebarButton").classList.add("d-none");
 
       // Clear tables
@@ -2976,10 +2274,7 @@
     }
 
     function isReadOnlyMode() {
-      return !!(
-        (currentUser && currentUser.role === "user" && currentUserRestrictions.readOnly) ||
-        (isOnlineScanningMode() && !canCurrentUserEditOnlineOperation())
-      );
+      return !!(currentUser && currentUser.role === "user" && currentUserRestrictions.readOnly);
     }
 
     function applyRoleUI() {
@@ -3095,7 +2390,6 @@
 
     async function checkOperationAlreadySaved() {
       try {
-        if (isOnlineScanningMode() && currentFirestoreOperationId) return true;
         if (scannedBarcodes.size === 0) return true; // nothing to save
 
         const snapshot = await firestoreDb
@@ -3128,9 +2422,7 @@
         const parsedExcelData = JSON.parse(data.excelData);
 
         // Step 2: Clear active session from IndexedDB
-        if (shouldUseIndexedDB()) {
-          await ProductInventoryDB.clearActiveSession();
-        }
+        await ProductInventoryDB.clearActiveSession();
 
         // Step 3: Clear in-memory state
         scannedBarcodes.clear();
@@ -3147,7 +2439,7 @@
         currentSessionId = ProductInventoryDB.generateSessionId();
 
         // Step 5: Process and load the new data
-        await processImportedData(parsedExcelData);
+        processImportedData(parsedExcelData);
 
         // Step 6: Mark assignment as loaded in Firestore
         await firestoreDb.collection("assignments").doc(currentUser.uid).update({
@@ -3203,7 +2495,6 @@
 
     async function hasUnsavedWork() {
       if (scannedBarcodes.size === 0) return false;
-      if (isOnlineScanningMode() && currentFirestoreOperationId) return false;
       if (!firestoreDb || !currentUser) return true;
       try {
         const snapshot = await firestoreDb
@@ -3249,16 +2540,24 @@
       await saveProgress(true);
       const sessionPayload = buildCurrentSessionPayload();
       try {
-        if (isOnlineScanningMode() || isOnlineOnlyMode()) {
-          await saveProgressOnline(sessionPayload, true);
-          return;
-        }
-        await firestoreDb.collection("savedOperations").add(buildFirestoreOperationPayload({
-          ...sessionPayload,
-          storageMode: "local",
-          isOnlineScanning: false,
-          operationStatus: computeOperationStatus(),
-        }));
+        await firestoreDb.collection("savedOperations").add({
+          operationName: fileName,
+          timestamp: Date.now(),
+          totalProducts: excelData.length > 1 ? excelData.length - 1 : 0,
+          scannedCount: scannedBarcodes.size,
+          remainingCount: remainingProducts.length,
+          auditors: [currentUser.displayName],
+          createdBy: currentUser.uid,
+          createdByName: currentUser.displayName,
+          driverId: "",
+          driverName: "",
+          driver: "",
+          excelData: JSON.stringify(excelData),
+          scannedProducts: JSON.stringify(sessionPayload.scannedProducts),
+          remainingProducts: JSON.stringify(remainingProducts),
+          remainingNotes: JSON.stringify(remainingNotes),
+          editedBarcodes: JSON.stringify(Array.from(editedBarcodes.entries()))
+        });
       } catch (err) {
         console.error("triggerSaveOperation error:", err);
       }
@@ -3266,22 +2565,6 @@
 
     document.addEventListener("DOMContentLoaded", () => {
       initFirebase();
-      document.getElementById("onlineScanningToggle")?.addEventListener("change", async (event) => {
-        if (isOnlineOnlyMode()) {
-          event.target.checked = true;
-          return;
-        }
-        const enabled = !!event.target.checked;
-        setOnlineScanningMode(enabled);
-        if (excelData && excelData.length > 0) {
-          try {
-            await saveProgress(true);
-          } catch (err) {
-            console.error("Failed to switch scanning mode:", err);
-          }
-        }
-      });
-      updateOperationModeUI();
 
       // Listen for settings changes from other iframes/tabs
       window.addEventListener('appSettingsChanged', (e) => {
@@ -3289,7 +2572,6 @@
         
         // Update local variables
         focusEnabled = s.focusEnabled;
-        doubleTapMoveEnabled = !!s.doubleTapMoveEnabled;
         remainingNotesColumnVisible = !!s.remainingNotesColumnVisible;
         searchColumnVisible = s.searchColumnVisible !== false;
         timestampColumnVisible = s.timestampColumnVisible !== false;
@@ -3300,7 +2582,6 @@
         updateDesktopViewButton();
         updateAlphabetBrowseButton();
         updateCompactScannedButton();
-        updateDoubleTapMoveButton();
         applySearchColumnVisibility();
         applyTimestampColumnVisibility();
 
@@ -3327,12 +2608,6 @@
           document.body.classList.add("show-received-qty");
         } else {
           document.body.classList.remove("show-received-qty");
-        }
-
-        if (s.showPacksColumn !== false) {
-          document.body.classList.add("show-packs-column");
-        } else {
-          document.body.classList.remove("show-packs-column");
         }
 
         if (s.enableManualInput !== false) {
@@ -3389,15 +2664,6 @@
       const loginError = document.getElementById("loginError");
       const loginSpinner = document.getElementById("loginSpinner");
       const loadingScreen = document.getElementById("appLoadingScreen");
-      const loginOnlineOnlyToggle = document.getElementById("loginOnlineOnlyToggle");
-
-      if (loginOnlineOnlyToggle) {
-        loginOnlineOnlyToggle.checked = isOnlineOnlyMode();
-        loginOnlineOnlyToggle.addEventListener("change", (event) => {
-          persistOnlineOnlyPreference(!!event.target.checked);
-        });
-      }
-      updateOnlineOnlyUI();
 
       // Wire up the login button
       if (loginBtn) {
@@ -3405,7 +2671,6 @@
           loginError.classList.add("d-none");
           loginSpinner.classList.remove("d-none");
           loginBtn.disabled = true;
-          persistOnlineOnlyPreference(!!loginOnlineOnlyToggle?.checked);
           try {
             await firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
             await firebase.auth().signInWithEmailAndPassword(loginEmail.value, loginPassword.value);
@@ -3493,7 +2758,6 @@
           document.getElementById("dataImportContainer").classList.add("d-none");
           document.getElementById("savedOperationsContainer").classList.add("d-none");
           document.getElementById("settingsContainer").classList.add("d-none");
-          document.getElementById("packsManagerContainer").classList.add("d-none");
 
           // Apply role UI and start listeners
           applyRoleUI();
@@ -3503,7 +2767,6 @@
           
           // Sync local state variables from loaded settings
           focusEnabled = AppSettings.get().focusEnabled;
-          doubleTapMoveEnabled = !!AppSettings.get().doubleTapMoveEnabled;
           remainingNotesColumnVisible = AppSettings.get().remainingNotesColumnVisible;
           searchColumnVisible = AppSettings.get().searchColumnVisible;
           timestampColumnVisible = AppSettings.get().timestampColumnVisible;
@@ -3514,33 +2777,22 @@
           updateRemainingButtonVisibility();
           updateDesktopViewButton();
           updateCompactScannedButton();
-          updateDoubleTapMoveButton();
           applyUserRestrictions();
 
           // Start assignment listener
           startAssignmentListener();
 
-          applyOnlineOnlyDefaults();
-          updateOnlineOnlyUI();
+          // Initialize IndexedDB and recover latest session
+          await initializeProductInventoryStorage();
+          setupCrashProtection();
 
           let wasRestored = false;
-          if (isOnlineOnlyMode()) {
-            setupCrashProtection();
-            if (currentUser.role !== "tracker") {
-              wasRestored = await restoreSessionToMemoryFromFirestore();
-            }
-          } else {
-            // Initialize IndexedDB and recover latest session
-            await initializeProductInventoryStorage();
-            setupCrashProtection();
-
-            if (currentUser.role !== "tracker") {
-              wasRestored = await restoreSessionFromFirestore();
-            }
-
-            const idbRecovered = await loadProgress();
-            if (idbRecovered) wasRestored = true;
+          if (currentUser.role !== "tracker") {
+            wasRestored = await restoreSessionFromFirestore();
           }
+
+          const idbRecovered = await loadProgress();
+          if (idbRecovered) wasRestored = true;
 
           // Run app initialization (updateStatistics etc.)
           initializeApp();
@@ -3601,11 +2853,8 @@
         } catch (err) {
           console.error("Auth state error:", err);
           await firebase.auth().signOut();
-          const isIdbError = /indexeddb|large.*value|quota/i.test(String(err.message || ""));
           if (loginError) {
-            loginError.textContent = isIdbError
-              ? "Storage error on this device. Enable \"Use online-only mode\" on the login screen and try again."
-              : "Authentication Error: " + err.message;
+            loginError.textContent = "Authentication Error: " + err.message;
             loginError.classList.remove("d-none");
           } else {
             alert("Authentication Error: " + err.message);
@@ -3629,9 +2878,6 @@
 
       if (currentSettings.showReceivedQtyColumn !== false) {
         document.body.classList.add("show-received-qty");
-      }
-      if (currentSettings.showPacksColumn !== false) {
-        document.body.classList.add("show-packs-column");
       }
       if (currentSettings.enableManualInput !== false) {
         document.body.classList.add("enable-manual-input");
@@ -3746,14 +2992,6 @@
       document
         .getElementById("toggleRemainingButton")
         .addEventListener("click", toggleRemainingProducts);
-
-      document.getElementById("toggleDoubleTapMoveBtn").addEventListener("click", async () => {
-        doubleTapMoveEnabled = !doubleTapMoveEnabled;
-        await AppSettings.save({ doubleTapMoveEnabled }, firestoreDb, currentUser?.uid);
-        updateDoubleTapMoveButton();
-      });
-      updateDoubleTapMoveButton();
-      initDoubleTapMoveHandler();
 
       document.getElementById("toggleCompactScannedBtn").addEventListener("click", async () => {
         const nextCompact = !AppSettings.get().scannedCompactMode;
@@ -3905,9 +3143,8 @@
       document.getElementById("toggleTimestampColumnButton").addEventListener("click", () => {
         timestampColumnVisible = !timestampColumnVisible;
         AppSettings.save({ timestampColumnVisible }, firestoreDb, currentUser?.uid);
-      applyTimestampColumnVisibility();
-      updateOnlineOnlyUI();
-    });
+        applyTimestampColumnVisibility();
+      });
 
       document.getElementById("modeScan").addEventListener("change", (e) => {
         if (e.target.checked) inputMode = "scan";
@@ -3921,7 +3158,6 @@
         document.getElementById("dataImportContainer").classList.add("d-none");
         document.getElementById("savedOperationsContainer").classList.add("d-none");
         document.getElementById("settingsContainer").classList.add("d-none");
-        document.getElementById("packsManagerContainer").classList.add("d-none");
         document.getElementById("barcodeManagerContainer").classList.remove("d-none");
         document.getElementById("sidebar").classList.remove("open");
         document.body.classList.remove("sidebar-open");
@@ -4003,14 +3239,12 @@
 
       document.getElementById("navMainAppBtn").addEventListener("click", () => {
         document.getElementById("barcodeManagerContainer").classList.add("d-none");
-        document.getElementById("packsManagerContainer").classList.add("d-none");
         document.getElementById("mainAppContainer").classList.remove("d-none");
       });
 
       document.getElementById("navDataImportBtn").addEventListener("click", () => {
         document.getElementById("mainAppContainer").classList.add("d-none");
         document.getElementById("barcodeManagerContainer").classList.add("d-none");
-        document.getElementById("packsManagerContainer").classList.add("d-none");
         document.getElementById("savedOperationsContainer").classList.add("d-none");
         document.getElementById("dataImportContainer").classList.remove("d-none");
         document.getElementById("sidebar").classList.remove("open");
@@ -4019,7 +3253,6 @@
 
       document.getElementById("navMainAppFromDataImportBtn").addEventListener("click", () => {
         document.getElementById("dataImportContainer").classList.add("d-none");
-        document.getElementById("packsManagerContainer").classList.add("d-none");
         document.getElementById("mainAppContainer").classList.remove("d-none");
       });
 
@@ -4065,58 +3298,6 @@
 
       document.getElementById("bmSearchInput").addEventListener("input", (e) => {
         renderBarcodeManagerTable(e.target.value);
-      });
-
-      document.getElementById("navPacksManagerBtn").addEventListener("click", () => {
-        document.getElementById("mainAppContainer").classList.add("d-none");
-        document.getElementById("dataImportContainer").classList.add("d-none");
-        document.getElementById("savedOperationsContainer").classList.add("d-none");
-        document.getElementById("settingsContainer").classList.add("d-none");
-        document.getElementById("barcodeManagerContainer").classList.add("d-none");
-        document.getElementById("packsManagerContainer").classList.remove("d-none");
-        document.getElementById("sidebar").classList.remove("open");
-        document.body.classList.remove("sidebar-open");
-        renderPacksManagerTable();
-      });
-
-      document.getElementById("navMainAppFromPacksBtn").addEventListener("click", () => {
-        document.getElementById("packsManagerContainer").classList.add("d-none");
-        document.getElementById("mainAppContainer").classList.remove("d-none");
-      });
-
-      document.getElementById("pmSaveMappingBtn").addEventListener("click", async () => {
-        const barcode = document.getElementById("pmBarcodeInput").value.trim();
-        const pcs = parseInt(document.getElementById("pmPcsInput").value);
-
-        if (!barcode || isNaN(pcs) || pcs <= 0) {
-          alert("Please enter a valid barcode and a PCS per pack greater than 0.");
-          return;
-        }
-
-        const normBarcode = normalizeBarcode(barcode);
-        pcsPerPack.set(normBarcode, pcs);
-        savePcsPerPackToLocal();
-
-        if (firestoreDb) {
-          try {
-            await savePackMappingToFirestore(normBarcode, pcs);
-            alert("Pack size saved and synced online.");
-          } catch (err) {
-            console.error("Firestore pack save failed:", err);
-            alert("Pack size saved locally. Online sync failed.");
-          }
-        } else {
-          alert("Pack size saved locally. Online sync is unavailable.");
-        }
-
-        document.getElementById("pmBarcodeInput").value = "";
-        document.getElementById("pmPcsInput").value = "";
-        renderPacksManagerTable(document.getElementById("pmSearchInput").value);
-        refreshPacksColumnsInTables();
-      });
-
-      document.getElementById("pmSearchInput").addEventListener("input", (e) => {
-        renderPacksManagerTable(e.target.value);
       });
 
       function renderSheetList(sheets) {
@@ -4388,9 +3569,7 @@
       initializeProductInventoryStorage().then(() => {
         setupCrashProtection();
         loadBarcodeMappingsFromFirestore();
-        loadPcsPerPackFromFirestore();
         subscribeToBarcodeMappings();
-        subscribeToPacksMappings();
         if (!sessionRecoveredFromIDB) {
           loadProgress();
         }
@@ -4654,7 +3833,7 @@
       return filteredData;
     }
 
-    async function processImportedData(parsedData) {
+    function processImportedData(parsedData) {
       // Remove empty rows
       parsedData = parsedData.filter(row =>
         row.some(cell => cell !== null && cell !== undefined && cell !== '')
@@ -4690,13 +3869,7 @@
       browseModeScannedProducts = [];
       const productTableBody = document.getElementById("productTableBody");
       if (productTableBody) productTableBody.innerHTML = "";
-      currentSessionCreatedAt = Date.now();
       currentSessionId = ProductInventoryDB.generateSessionId();
-      currentFirestoreOperationId = "";
-      currentOnlineOperationOwnerUid = "";
-      currentOnlineOperationOwnerName = "";
-      lastOnlineSyncAt = null;
-      setOnlineScanningMode(getOnlineScanningToggleEnabled());
       // -----------------------------------
 
       renderTableHeaders();
@@ -4710,9 +3883,8 @@
         if (toggleBtn) toggleBtn.textContent = "Hide Remaining Products";
       }
 
-      await saveProgress();
+      saveProgress();
       updateStatistics();
-      updateOperationModeUI();
     }
 
     async function renderBarcodeManagerTable(searchTerm = "") {
@@ -4760,166 +3932,6 @@
       }
     }
 
-    function renderPacksManagerTable(searchTerm = "") {
-      const tbody = document.getElementById("pmTableBody");
-      tbody.innerHTML = "";
-      const term = searchTerm.toLowerCase().trim();
-
-      const addedBarcodes = new Set();
-      const rowsToRender = [];
-
-      for (const [barcode, pcs] of pcsPerPack.entries()) {
-        const normBarcode = normalizeBarcode(barcode);
-        let description = "Not in Active Inventory";
-        if (excelData && excelData.length > 1) {
-          const barcodeColIndex = getBarcodeColumnIndex();
-          const matchRow = excelData.slice(1).find(row => normalizeBarcode(row[barcodeColIndex]) === normBarcode);
-          if (matchRow) {
-            description = matchRow[0] || "";
-          }
-        }
-
-        if (term) {
-          const barcodeMatch = barcode.toLowerCase().includes(term);
-          const descMatch = description.toLowerCase().includes(term);
-          if (!barcodeMatch && !descMatch) {
-            continue;
-          }
-        }
-
-        rowsToRender.push({
-          barcode,
-          description,
-          pcs,
-          isConfigured: true
-        });
-        addedBarcodes.add(normBarcode);
-      }
-
-      if (excelData && excelData.length > 1) {
-        const barcodeColIndex = getBarcodeColumnIndex();
-        excelData.slice(1).forEach(row => {
-          const rawBarcode = String(row[barcodeColIndex] || "").trim();
-          const normBarcode = normalizeBarcode(rawBarcode);
-          if (!rawBarcode || addedBarcodes.has(normBarcode)) return;
-
-          const description = String(row[0] || "").trim();
-          
-          if (term) {
-            const barcodeMatch = rawBarcode.toLowerCase().includes(term);
-            const descMatch = description.toLowerCase().includes(term);
-            if (!barcodeMatch && !descMatch) return;
-          } else {
-            return;
-          }
-
-          rowsToRender.push({
-            barcode: rawBarcode,
-            description,
-            pcs: "",
-            isConfigured: false
-          });
-          addedBarcodes.add(normBarcode);
-        });
-      }
-
-      const displayRows = rowsToRender.slice(0, 100);
-
-      if (displayRows.length === 0) {
-        const tr = document.createElement("tr");
-        const td = document.createElement("td");
-        td.colSpan = 4;
-        td.className = "text-center text-muted py-3";
-        td.textContent = term ? "No matching products found." : "No pack sizes configured yet. Add one above or search to find products.";
-        tr.appendChild(td);
-        tbody.appendChild(tr);
-        return;
-      }
-
-      displayRows.forEach(item => {
-        const tr = document.createElement("tr");
-
-        const tdBarcode = document.createElement("td");
-        tdBarcode.textContent = item.barcode;
-
-        const tdDesc = document.createElement("td");
-        tdDesc.textContent = item.description;
-
-        const tdPcs = document.createElement("td");
-        const pcsInput = document.createElement("input");
-        pcsInput.type = "number";
-        pcsInput.min = "1";
-        pcsInput.className = "form-control form-control-sm";
-        pcsInput.value = item.pcs;
-        pcsInput.placeholder = "1 (Default)";
-        pcsInput.style.width = "100px";
-        tdPcs.appendChild(pcsInput);
-
-        const tdActions = document.createElement("td");
-        const saveBtn = document.createElement("button");
-        saveBtn.className = "btn btn-primary btn-sm me-1";
-        saveBtn.innerHTML = '<i class="bi bi-check-circle"></i> Save';
-        
-        const deleteBtn = document.createElement("button");
-        deleteBtn.className = "btn btn-danger btn-sm";
-        deleteBtn.innerHTML = '<i class="bi bi-trash"></i> Reset';
-        if (!item.isConfigured) {
-          deleteBtn.disabled = true;
-        }
-
-        const onSave = async () => {
-          const val = parseInt(pcsInput.value);
-          if (isNaN(val) || val <= 0) {
-            alert("Please enter a valid number of PCS per pack (greater than 0).");
-            return;
-          }
-          const normBarcode = normalizeBarcode(item.barcode);
-          pcsPerPack.set(normBarcode, val);
-          savePcsPerPackToLocal();
-          if (firestoreDb) {
-            await savePackMappingToFirestore(normBarcode, val).catch(err =>
-              console.error("Firestore pack save failed:", err)
-            );
-          }
-          renderPacksManagerTable(document.getElementById("pmSearchInput").value);
-          refreshPacksColumnsInTables();
-        };
-
-        pcsInput.addEventListener("keypress", (e) => {
-          if (e.key === "Enter") {
-            onSave();
-          }
-        });
-
-        saveBtn.addEventListener("click", onSave);
-
-        deleteBtn.addEventListener("click", async () => {
-          if (confirm(`Remove pack size configuration for ${item.barcode}?`)) {
-            const normBarcode = normalizeBarcode(item.barcode);
-            pcsPerPack.delete(normBarcode);
-            savePcsPerPackToLocal();
-            if (firestoreDb) {
-              await deletePackMappingFromFirestore(normBarcode).catch(err =>
-                console.error("Firestore pack delete failed:", err)
-              );
-            }
-            renderPacksManagerTable(document.getElementById("pmSearchInput").value);
-            refreshPacksColumnsInTables();
-          }
-        });
-
-        tdActions.appendChild(saveBtn);
-        tdActions.appendChild(deleteBtn);
-
-        tr.appendChild(tdBarcode);
-        tr.appendChild(tdDesc);
-        tr.appendChild(tdPcs);
-        tr.appendChild(tdActions);
-
-        tbody.appendChild(tr);
-      });
-    }
-
     function renderTableHeaders() {
       const headers = excelData[0];
       const tableHeaders = document.getElementById("tableHeaders");
@@ -4952,18 +3964,8 @@
         thRemaining.classList.add("col-" + index);
         remainingTableHeaders.appendChild(thRemaining);
 
-        // Add "Packs" and "Received Qty" immediately after Quantity column (index 2)
+        // Add "Received Qty" immediately after Quantity column (index 2)
         if (index === 2) {
-          const thPacks = document.createElement("th");
-          thPacks.textContent = "Packs";
-          thPacks.classList.add("packs-column");
-          tableHeaders.appendChild(thPacks);
-
-          const thPacksRemaining = document.createElement("th");
-          thPacksRemaining.textContent = "Packs";
-          thPacksRemaining.classList.add("packs-column");
-          remainingTableHeaders.appendChild(thPacksRemaining);
-
           const thRx = document.createElement("th");
           thRx.textContent = "Received Qty";
           thRx.classList.add("received-qty-column");
@@ -5286,7 +4288,8 @@
           addRowToScannedTable(productRow, fullBarcode, true, "browse-scan");
           showRemainingProducts();
           if (window.RemainingAlphabetFilter) {
-            RemainingAlphabetFilter.clearFilter();
+            RemainingAlphabetFilter.ensureVisible();
+            RemainingAlphabetFilter.refresh({ scrollToFirst: false });
           }
           if (matches > 1) {
             console.warn("Multiple products share last 4 digits; scanned first match.", digits);
@@ -5478,13 +4481,8 @@
 
         tr.appendChild(td);
 
-        // Inject "Packs" and "Received Qty" input after "Quantity" column (index 2)
+        // Inject "Received Qty" input after "Quantity" column (index 2)
         if (index === 2) {
-          const tdPacks = document.createElement("td");
-          tdPacks.classList.add("packs-column");
-          tdPacks.textContent = calculatePacks(barcode, cell);
-          tr.appendChild(tdPacks);
-
           const tdRx = document.createElement("td");
           tdRx.classList.add("received-qty-column");
 
@@ -5609,100 +4607,6 @@
       }
     }
 
-    function moveRemainingProductToScanned(selectedRow) {
-      if (isReadOnlyMode()) return false;
-
-      const barcodeColIndex = getBarcodeColumnIndex();
-      const primaryBarcode = String(
-        selectedRow[barcodeColIndex] || selectedRow[1] || selectedRow[0] || ""
-      ).trim();
-      const normalizedBarcode = normalizeBarcode(primaryBarcode);
-      const movedResult = removeExactRemainingProductRow(selectedRow);
-
-      if (!movedResult) return false;
-
-      addRowToScannedTable(movedResult.product, normalizedBarcode, true, "move");
-      showRemainingProducts();
-      if (window.RemainingAlphabetFilter && isAlphabetBrowseModeEnabled()) {
-        RemainingAlphabetFilter.clearFilter();
-      }
-      return true;
-    }
-
-    function initDoubleTapMoveHandler() {
-      const tbody = document.getElementById("remainingTableBody");
-      if (!tbody || doubleTapMoveState.bound) return;
-      doubleTapMoveState.bound = true;
-
-      const isInteractiveTarget = (target) =>
-        !!target.closest("button, input, select, textarea, a");
-
-      const getRowFromTr = (tr) => {
-        if (!tr) return null;
-        const idx = parseInt(tr.dataset.remainingIndex, 10);
-        if (isNaN(idx) || idx < 0 || idx >= remainingProducts.length) return null;
-        return remainingProducts[idx];
-      };
-
-      const handleDoubleTapOnRow = (tr, e) => {
-        if (!isDoubleTapMoveEnabled() || isReadOnlyMode()) return;
-        if (Date.now() < doubleTapMoveState.lockUntil) return;
-
-        const rowData = getRowFromTr(tr);
-        if (!rowData) return;
-
-        if (e) {
-          e.preventDefault();
-          e.stopPropagation();
-        }
-
-        doubleTapMoveState.lockUntil = Date.now() + 600;
-        doubleTapMoveState.lastTr = null;
-        doubleTapMoveState.lastTime = 0;
-
-        if (!moveRemainingProductToScanned(rowData)) {
-          console.error("Double-tap move failed: row not found in remainingProducts", rowData);
-          alert("Error: Could not move selected product. Please refresh and try again.");
-        }
-      };
-
-      tbody.addEventListener(
-        "touchend",
-        (e) => {
-          if (!isDoubleTapMoveEnabled() || isReadOnlyMode()) return;
-          if (isInteractiveTarget(e.target)) return;
-
-          const tr = e.target.closest("tr");
-          if (!tr || tr.parentElement !== tbody) return;
-
-          const now = Date.now();
-          const isDoubleTap =
-            tr === doubleTapMoveState.lastTr && now - doubleTapMoveState.lastTime < 450;
-
-          if (isDoubleTap) {
-            doubleTapMoveState.lastTouchHandledAt = now;
-            handleDoubleTapOnRow(tr, e);
-            return;
-          }
-
-          doubleTapMoveState.lastTr = tr;
-          doubleTapMoveState.lastTime = now;
-        },
-        { passive: false }
-      );
-
-      tbody.addEventListener("dblclick", (e) => {
-        if (!isDoubleTapMoveEnabled() || isReadOnlyMode()) return;
-        if (Date.now() - doubleTapMoveState.lastTouchHandledAt < 700) return;
-        if (isInteractiveTarget(e.target)) return;
-
-        const tr = e.target.closest("tr");
-        if (!tr || tr.parentElement !== tbody) return;
-
-        handleDoubleTapOnRow(tr, e);
-      });
-    }
-
     function removeExactRemainingProductRow(selectedRow) {
       const byReferenceIndex = remainingProducts.indexOf(selectedRow);
       if (byReferenceIndex >= 0) {
@@ -5769,15 +4673,6 @@
           }
 
           tr.appendChild(td);
-
-          if (i === 2) {
-            const barcodeColIndex = getBarcodeColumnIndex();
-            const barcode = row[barcodeColIndex];
-            const tdPacks = document.createElement("td");
-            tdPacks.classList.add("packs-column");
-            tdPacks.textContent = calculatePacks(barcode, cell);
-            tr.appendChild(tdPacks);
-          }
         });
 
         if (isRemainingNotesColumnShown()) {
@@ -5892,15 +4787,32 @@
         if (isReadOnly) moveToScannedButton.disabled = true;
         moveToScannedButton.addEventListener("click", () => {
           if (isReadOnlyMode()) return;
-          if (!moveRemainingProductToScanned(row)) {
-            const barcodeColIndex = getBarcodeColumnIndex();
-            const primaryBarcode = String(row[barcodeColIndex] || row[1] || row[0] || "").trim();
-            console.error("Move failed: selected row not found in remainingProducts", {
-              primaryBarcode,
-              normalizedBarcode: normalizeBarcode(primaryBarcode),
-              rowData: row,
-            });
-            alert("Error: Could not move selected product. Please refresh and try again.");
+
+          // DIRECT MOVE: use selected row object only (no scan/barcode lookup).
+          const barcodeColIndex = getBarcodeColumnIndex();
+          const primaryBarcode = String(row[barcodeColIndex] || row[1] || row[0] || "").trim();
+          const normalizedBarcode = normalizeBarcode(primaryBarcode);
+          const movedResult = removeExactRemainingProductRow(row);
+
+          console.log({
+            moveAction: 'direct',
+            primaryBarcode,
+            normalizedBarcode,
+            productIndex: movedResult ? movedResult.index : -1,
+            rowData: row,
+            matchedProduct: movedResult ? movedResult.product : null
+          });
+
+          if (movedResult) {
+            addRowToScannedTable(movedResult.product, normalizedBarcode, true, "move");
+            showRemainingProducts();
+            if (window.RemainingAlphabetFilter && isAlphabetBrowseModeEnabled()) {
+              RemainingAlphabetFilter.ensureVisible();
+              RemainingAlphabetFilter.refresh({ scrollToFirst: false });
+            }
+          } else {
+            console.error('Move failed: selected row not found in remainingProducts', { primaryBarcode, normalizedBarcode });
+            alert('Error: Could not move selected product. Please refresh and try again.');
           }
         });
         tdAction.appendChild(moveToScannedButton);
@@ -5930,37 +4842,19 @@
       if (!excelData || excelData.length === 0) return Promise.resolve();
 
       const payload = buildCurrentSessionPayload();
-
-      if (!shouldUseIndexedDB()) {
-        return saveProgressOnline(payload, flushOnly).catch((err) => {
-          console.error("saveProgress online-only sync error:", err);
-        });
-      }
-
-      const localSavePromise = ProductInventoryDB.saveSession(payload).catch((err) => {
+      const savePromise = ProductInventoryDB.saveSession(payload).catch((err) => {
         console.error("saveProgress IndexedDB error:", err);
       });
 
-      const onlineSavePromise = isOnlineScanningMode()
-        ? localSavePromise.then(() => saveProgressOnline(payload, flushOnly)).catch((err) => {
-          console.error("saveProgress online sync error:", err);
-        })
-        : Promise.resolve();
-
-      if (flushOnly) return Promise.all([localSavePromise, onlineSavePromise]);
-      return Promise.all([localSavePromise, onlineSavePromise]);
+      if (flushOnly) return savePromise;
+      return savePromise;
     }
 
-    async function loadProgress(sessionData, options = {}) {
-      const skipIndexedDB = options.skipIndexedDB || !shouldUseIndexedDB();
-
-      if (!skipIndexedDB) {
-        await initializeProductInventoryStorage();
-      }
+    async function loadProgress(sessionData) {
+      await initializeProductInventoryStorage();
 
       let session = sessionData;
       if (!session) {
-        if (skipIndexedDB) return false;
         session = await ProductInventoryDB.getActiveSession();
       }
 
@@ -6025,7 +4919,6 @@
 
       showRemainingProducts();
       updateStatistics();
-      updateOperationModeUI();
 
       if (session.updatedAt) {
         const restoredDate = new Date(session.updatedAt);
@@ -6037,11 +4930,7 @@
           ":" +
           pad(restoredDate.getSeconds());
         const el = document.getElementById("saveStatusText");
-        if (el) {
-          el.textContent = (isOnlineScanningMode() || isOnlineOnlyMode())
-            ? "Online Saved: " + timeStr
-            : "Last Saved: " + timeStr;
-        }
+        if (el) el.textContent = "Last Saved: " + timeStr;
       }
 
       sessionRecoveredFromIDB = true;
@@ -6054,57 +4943,39 @@
         if (!proceed) return;
       }
       const confirmation = confirm(
-        isOnlineOnlyMode()
-          ? "Are you sure you want to clear the current online session from this device?"
-          : "Are you sure you want to clear all scanned and remaining products?"
+        "Are you sure you want to clear all scanned and remaining products?"
       );
       if (!confirmation) return;
 
       skipSaveOnUnload = true;
       try {
-        if (shouldUseIndexedDB()) {
-          await initializeProductInventoryStorage();
-          const clearSessions = ProductInventoryDB.clearAllSessions || ProductInventoryDB.clearActiveSession;
-          if (typeof clearSessions !== "function") {
-            throw new Error("IndexedDB clear function is unavailable. Hard-refresh the page (Ctrl+Shift+R).");
-          }
-          await clearSessions.call(ProductInventoryDB);
-          if (typeof ProductInventoryDB.markSessionCleared === "function") {
-            await ProductInventoryDB.markSessionCleared();
-          }
-          if (typeof ProductInventoryDB.flushPendingWrites === "function") {
-            await ProductInventoryDB.flushPendingWrites();
-          }
+        await initializeProductInventoryStorage();
+        const clearSessions = ProductInventoryDB.clearAllSessions || ProductInventoryDB.clearActiveSession;
+        if (typeof clearSessions !== "function") {
+          throw new Error("IndexedDB clear function is unavailable. Hard-refresh the page (Ctrl+Shift+R).");
+        }
+        await clearSessions.call(ProductInventoryDB);
+        if (typeof ProductInventoryDB.markSessionCleared === "function") {
+          await ProductInventoryDB.markSessionCleared();
         }
         await clearSessionFromFirestore();
+        if (typeof ProductInventoryDB.flushPendingWrites === "function") {
+          await ProductInventoryDB.flushPendingWrites();
+        }
 
         scannedBarcodes.clear();
         remainingProducts = [];
         browseModeScannedProducts = [];
         remainingNotes = {};
         excelData = [];
-        currentSessionCreatedAt = null;
         currentSessionId = null;
-        currentFirestoreOperationId = "";
         fileName = "Product Inventory";
-        if (!isOnlineOnlyMode()) {
-          setOnlineScanningMode(false);
-        } else {
-          applyOnlineOnlyDefaults();
-        }
 
         const productTableBody = document.getElementById("productTableBody");
         if (productTableBody) productTableBody.innerHTML = "";
         const remainingTableBody = document.getElementById("remainingTableBody");
         if (remainingTableBody) remainingTableBody.innerHTML = "";
         if (window.RemainingAlphabetFilter) RemainingAlphabetFilter.reset();
-
-        if (isOnlineOnlyMode()) {
-          skipSaveOnUnload = false;
-          updateStatistics();
-          updateOperationModeUI();
-          return;
-        }
 
         location.reload();
       } catch (err) {
@@ -6279,28 +5150,6 @@
             throw new Error("Invalid session file format.");
           }
 
-          if (isOnlineOnlyMode()) {
-            const validated = ProductInventoryDB.validateSession({
-              sessionId: ProductInventoryDB.generateSessionId(),
-              orderName: importedSession.fileName || "Imported_Session",
-              createdAt: Date.now(),
-              updatedAt: Date.now(),
-              excelData: importedSession.excelData || [],
-              scannedProducts: importedSession.scannedProducts || [],
-              remainingProducts: importedSession.remainingProducts || [],
-              browseModeScannedProducts: [],
-              remainingNotes: importedSession.remainingNotes || {},
-              barcodeMappings: importedSession.editedBarcodes || [],
-              settings: importedSession.settings || {},
-              storageMode: "online",
-              isOnlineScanning: true,
-              isActive: true,
-            });
-            await loadProgress(validated.session, { skipIndexedDB: true });
-            alert("Session imported successfully.");
-            return;
-          }
-
           await initializeProductInventoryStorage();
           await ProductInventoryDB.clearActiveSession();
           await ProductInventoryDB.importSessionData({
@@ -6351,38 +5200,32 @@
       await saveProgress(true);
       const sessionPayload = buildCurrentSessionPayload();
       try {
-        let docId = currentFirestoreOperationId;
-        if (isOnlineScanningMode() || isOnlineOnlyMode()) {
-          await saveProgressOnline({
-            ...sessionPayload,
-            auditors: [auditorName],
-          }, true);
-          docId = currentFirestoreOperationId;
-        } else {
-          const docRef = await firestoreDb.collection("savedOperations").add(buildFirestoreOperationPayload({
-            ...sessionPayload,
-            auditors: [auditorName],
-            storageMode: "local",
-            isOnlineScanning: false,
-            operationStatus: computeOperationStatus(),
-          }));
-          docId = docRef.id;
-        }
-        if (shouldUseIndexedDB()) {
-          await ProductInventoryDB.saveSavedOperation({
-            id: docId,
-            operationName,
-            timestamp: Date.now(),
-            scannedCount: scannedBarcodes.size,
-            remainingCount: remainingProducts.length,
-            storageMode: currentStorageMode,
-            isOnlineScanning: isOnlineScanningMode(),
-            operationStatus: computeOperationStatus(),
-          });
-        }
-        alert(isOnlineScanningMode() || isOnlineOnlyMode()
-          ? "Online scanning operation synced successfully."
-          : "Review Operation saved online successfully.");
+        const docRef = await firestoreDb.collection("savedOperations").add({
+          operationName,
+          timestamp: Date.now(),
+          totalProducts: excelData.length > 1 ? excelData.length - 1 : 0,
+          scannedCount: scannedBarcodes.size,
+          remainingCount: remainingProducts.length,
+          auditors: [auditorName],
+          driverId: "",
+          driverName: "",
+          driver: "",
+          createdBy: currentUser ? currentUser.uid : "unknown",
+          createdByName: currentUser ? currentUser.displayName : "Unknown",
+          excelData: JSON.stringify(excelData),
+          scannedProducts: JSON.stringify(sessionPayload.scannedProducts),
+          remainingProducts: JSON.stringify(remainingProducts),
+          remainingNotes: JSON.stringify(remainingNotes),
+          editedBarcodes: JSON.stringify(Array.from(editedBarcodes.entries()))
+        });
+        await ProductInventoryDB.saveSavedOperation({
+          id: docRef.id,
+          operationName,
+          timestamp: Date.now(),
+          scannedCount: scannedBarcodes.size,
+          remainingCount: remainingProducts.length,
+        });
+        alert("Review Operation saved online successfully.");
         await checkForceAssignmentAfterSave();
       } catch (err) {
         console.error("Error saving operation:", err);
@@ -6398,7 +5241,6 @@
     document.getElementById("navSavedOperationsBtn").addEventListener("click", () => {
       document.getElementById("mainAppContainer").classList.add("d-none");
       document.getElementById("barcodeManagerContainer").classList.add("d-none");
-      document.getElementById("packsManagerContainer").classList.add("d-none");
       document.getElementById("savedOperationsContainer").classList.remove("d-none");
       document.getElementById("sidebar").classList.remove("open");
       document.body.classList.remove("sidebar-open");
@@ -6408,29 +5250,7 @@
     document.getElementById("navMainAppFromOpsBtn").addEventListener("click", () => {
       document.getElementById("savedOperationsContainer").classList.add("d-none");
       document.getElementById("mainAppContainer").classList.remove("d-none");
-      if (savedOperationsUnsubscribe) {
-        savedOperationsUnsubscribe();
-        savedOperationsUnsubscribe = null;
-      }
     });
-
-    function getOperationModeBadge(op) {
-      if (op.isOnlineScanning || op.storageMode === "online") {
-        return '<span class="badge bg-primary">Online</span>';
-      }
-      return '<span class="badge bg-secondary">Local</span>';
-    }
-
-    function getOperationStatusBadge(op) {
-      const status = (op.operationStatus || ((op.remainingCount || 0) === 0 ? "completed" : "in_progress")).toLowerCase();
-      if (status === "completed") {
-        return '<span class="badge bg-success">Completed</span>';
-      }
-      if (status === "in_progress") {
-        return '<span class="badge bg-warning text-dark">In Progress</span>';
-      }
-      return '<span class="badge bg-secondary">Draft</span>';
-    }
 
     async function loadSavedOperations() {
       if (!firestoreDb) {
@@ -6438,28 +5258,23 @@
         return;
       }
       const tbody = document.getElementById("soTableBody");
-      tbody.innerHTML = '<tr><td colspan="10" class="text-center">Loading operations...</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center">Loading operations...</td></tr>';
 
       try {
-        if (savedOperationsUnsubscribe) {
-          savedOperationsUnsubscribe();
-        }
-        savedOperationsUnsubscribe = firestoreDb
+        // ALL users (admin and normal) see ALL operations
+        const snapshot = await firestoreDb
           .collection("savedOperations")
           .orderBy("timestamp", "desc")
-          .onSnapshot((snapshot) => {
-            savedOperations = [];
-            snapshot.forEach(doc => {
-              savedOperations.push({ id: doc.id, ...doc.data() });
-            });
-            renderSavedOperationsTable();
-          }, (err) => {
-            console.error("Error loading operations:", err);
-            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger">Failed to load operations.</td></tr>';
-          });
+          .get();
+
+        savedOperations = [];
+        snapshot.forEach(doc => {
+          savedOperations.push({ id: doc.id, ...doc.data() });
+        });
+        renderSavedOperationsTable();
       } catch (err) {
         console.error("Error loading operations:", err);
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger">Failed to load operations.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-danger">Failed to load operations.</td></tr>';
       }
     }
 
@@ -6489,12 +5304,6 @@
 
         const tdName = document.createElement("td");
         tdName.textContent = op.operationName;
-
-        const tdMode = document.createElement("td");
-        tdMode.innerHTML = getOperationModeBadge(op);
-
-        const tdStatus = document.createElement("td");
-        tdStatus.innerHTML = getOperationStatusBadge(op);
 
         const tdAuditors = document.createElement("td");
         tdAuditors.textContent = (op.auditors && op.auditors.length > 0) ? op.auditors.join(", ") : "Unknown";
@@ -6538,8 +5347,6 @@
 
         tr.appendChild(tdSelect);
         tr.appendChild(tdName);
-        tr.appendChild(tdMode);
-        tr.appendChild(tdStatus);
         tr.appendChild(tdAuditors);
         tr.appendChild(tdDate);
         tr.appendChild(tdTotal);
@@ -6551,7 +5358,7 @@
       });
 
       if (totalOps === 0) {
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center">No operations found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center">No operations found.</td></tr>';
       }
 
       document.getElementById("soTotalOperations").textContent = totalOps;
@@ -6568,15 +5375,6 @@
       if (!confirm(`Are you sure you want to load "${op.operationName}"? Current unsaved progress will be replaced.`)) return;
 
       try {
-        if (isOnlineOnlyMode()) {
-          const session = ProductInventoryDB.buildSessionFromOperation(op);
-          await loadProgress(session, { skipIndexedDB: true });
-          document.getElementById("savedOperationsContainer").classList.add("d-none");
-          document.getElementById("mainAppContainer").classList.remove("d-none");
-          alert("Operation loaded successfully.");
-          return;
-        }
-
         await initializeProductInventoryStorage();
         await ProductInventoryDB.clearActiveSession();
         await ProductInventoryDB.importOperation(op);
@@ -6912,12 +5710,10 @@
 
         if (firestoreDb) {
           const docRef = await firestoreDb.collection("savedOperations").add(newOp);
-          if (shouldUseIndexedDB()) {
-            await ProductInventoryDB.saveSavedOperation({
-              id: docRef.id,
-              ...newOp,
-            });
-          }
+          await ProductInventoryDB.saveSavedOperation({
+            id: docRef.id,
+            ...newOp,
+          });
           alert("Merge successfully completed and saved.");
           // Clear selections
           document.querySelectorAll(".op-select-checkbox:checked").forEach(cb => cb.checked = false);
@@ -6956,22 +5752,16 @@
     function updateImportPreviewOptionButtons() {
       const ignoreBtn = document.getElementById("importToggleIgnoreRowsBtn");
       const filterBtn = document.getElementById("importToggleColumnFilterBtn");
-      const mergeBtn = document.getElementById("importToggleMergeDuplicatesBtn");
       const deleteFirstRowsInput = document.getElementById("importDeleteFirstRowsInput");
       const deleteFirstColsInput = document.getElementById("importDeleteFirstColsInput");
       const deleteLastColsInput = document.getElementById("importDeleteLastColsInput");
       if (!ignoreBtn) return;
       const ignoreOn = !!importPreviewOptions.ignoreFirstRows;
       const filterOn = !!importPreviewOptions.columnFilter;
-      const mergeOn = !!importPreviewOptions.mergeDuplicates;
       ignoreBtn.textContent = `Ignore first 3 rows: ${ignoreOn ? "ON" : "OFF"}`;
       ignoreBtn.className = `btn fw-bold ${ignoreOn ? "btn-primary" : "btn-outline-primary"}`;
       filterBtn.textContent = `Filter columns on import: ${filterOn ? "ON" : "OFF"}`;
       filterBtn.className = `btn fw-bold ${filterOn ? "btn-primary" : "btn-outline-primary"}`;
-      if (mergeBtn) {
-        mergeBtn.textContent = `Merge duplicate rows: ${mergeOn ? "ON" : "OFF"}`;
-        mergeBtn.className = `btn fw-bold ${mergeOn ? "btn-primary" : "btn-outline-primary"}`;
-      }
       if (deleteFirstRowsInput) deleteFirstRowsInput.value = String(importPreviewOptions.deleteFirstRowsCount || 0);
       if (deleteFirstColsInput) deleteFirstColsInput.value = String(importPreviewOptions.deleteFirstColumnsCount || 0);
       if (deleteLastColsInput) deleteLastColsInput.value = String(importPreviewOptions.deleteLastColumnsCount || 0);
@@ -7096,76 +5886,6 @@
         processedData = filteredData;
       }
 
-      if (importPreviewOptions.mergeDuplicates && processedData.length > 1) {
-        const headerRow = processedData[0];
-        const normalizedHeaders = headerRow.map(h =>
-          (h === null || h === undefined ? "" : h.toString().trim().toLowerCase())
-        );
-
-        let barCodeIdx = normalizedHeaders.indexOf("bar code");
-        if (barCodeIdx === -1) barCodeIdx = normalizedHeaders.indexOf("barcode");
-
-        let qtyIdx = normalizedHeaders.indexOf("work quantity");
-        if (qtyIdx === -1) qtyIdx = normalizedHeaders.indexOf("quantity");
-        if (qtyIdx === -1) qtyIdx = normalizedHeaders.indexOf("qty");
-        if (qtyIdx === -1) qtyIdx = normalizedHeaders.indexOf("work qty");
-
-        let locIdx = normalizedHeaders.indexOf("location");
-        if (locIdx === -1) locIdx = normalizedHeaders.indexOf("pick location");
-        if (locIdx === -1) locIdx = normalizedHeaders.indexOf("loc");
-
-        if (barCodeIdx !== -1) {
-          const mergedRowsMap = new Map();
-          const mergedRowsList = [];
-
-          for (let rowIdx = 1; rowIdx < processedData.length; rowIdx++) {
-            const row = [...processedData[rowIdx]];
-            const barcode = String(row[barCodeIdx] || "").trim();
-            const normBarcode = barcode.replace(/^0+/, '');
-
-            let key = "";
-            if (normBarcode) {
-              key = "barcode:" + normBarcode;
-            } else {
-              let descIdx = normalizedHeaders.indexOf("description");
-              if (descIdx === -1) descIdx = normalizedHeaders.indexOf("desc");
-              const desc = descIdx !== -1 && row[descIdx] ? String(row[descIdx]).trim().toLowerCase() : "";
-              if (desc) {
-                key = "desc:" + desc;
-              } else {
-                key = "unique:" + Math.random();
-              }
-            }
-
-            if (mergedRowsMap.has(key)) {
-              const mergedRow = mergedRowsMap.get(key);
-              if (qtyIdx !== -1) {
-                const currentQty = parseFloat(mergedRow[qtyIdx]) || 0;
-                const newQty = parseFloat(row[qtyIdx]) || 0;
-                mergedRow[qtyIdx] = currentQty + newQty;
-              }
-              if (locIdx !== -1) {
-                const existingLocs = String(mergedRow[locIdx] || "").split(/[,\/]+/).map(s => s.trim()).filter(Boolean);
-                const newLocs = String(row[locIdx] || "").split(/[,\/]+/).map(s => s.trim()).filter(Boolean);
-                const uniqueLocs = Array.from(new Set([...existingLocs, ...newLocs]));
-                mergedRow[locIdx] = uniqueLocs.join(", ");
-              }
-              for (let i = 0; i < row.length; i++) {
-                if (i !== qtyIdx && i !== locIdx) {
-                  if ((mergedRow[i] === null || mergedRow[i] === undefined || mergedRow[i] === "") && row[i] !== "" && row[i] !== null && row[i] !== undefined) {
-                    mergedRow[i] = row[i];
-                  }
-                }
-              }
-            } else {
-              mergedRowsMap.set(key, row);
-              mergedRowsList.push(row);
-            }
-          }
-          processedData = [headerRow, ...mergedRowsList];
-        }
-      }
-
       if (processedData.length < 2) {
         if (showErrorAlert) alert("No valid data rows remain after applying selected options.");
         return false;
@@ -7190,8 +5910,7 @@
         columnFilter: AppSettings.get().columnFilterEnabled,
         deleteFirstRowsCount: 0,
         deleteFirstColumnsCount: 0,
-        deleteLastColumnsCount: 0,
-        mergeDuplicates: false
+        deleteLastColumnsCount: 0
       };
 
       const modalEl = document.getElementById("importSheetPreviewModal");
@@ -7220,12 +5939,6 @@
 
       document.getElementById("importToggleColumnFilterBtn")?.addEventListener("click", () => {
         importPreviewOptions.columnFilter = !importPreviewOptions.columnFilter;
-        updateImportPreviewOptionButtons();
-        applyImportPreviewProcessing();
-      });
-
-      document.getElementById("importToggleMergeDuplicatesBtn")?.addEventListener("click", () => {
-        importPreviewOptions.mergeDuplicates = !importPreviewOptions.mergeDuplicates;
         updateImportPreviewOptionButtons();
         applyImportPreviewProcessing();
       });
@@ -7288,13 +6001,9 @@
     window.addEventListener('message', (e) => {
       if (!e.data || typeof e.data !== 'object') return;
 
-      // Tracker loaded an operation — reload data & activate tracker mode
+      // Tracker loaded an operation into IndexedDB — reload data & activate tracker mode
       if (e.data.type === 'loadTrackerOperation') {
-        if (isOnlineOnlyMode()) {
-          restoreSessionToMemoryFromFirestore();
-        } else {
-          loadProgress();
-        }
+        loadProgress();
         // Activate search mode + show remaining (same as the on-load trackerMode block)
         inputMode = 'search';
         const modeSearch = document.getElementById('modeSearch');
@@ -7306,11 +6015,9 @@
         const dataImportContainer = document.getElementById('dataImportContainer');
         const barcodeManagerContainer = document.getElementById('barcodeManagerContainer');
         const settingsContainer = document.getElementById('settingsContainer');
-        const packsManagerContainer = document.getElementById('packsManagerContainer');
         if (dataImportContainer) dataImportContainer.classList.add('d-none');
         if (barcodeManagerContainer) barcodeManagerContainer.classList.add('d-none');
         if (settingsContainer) settingsContainer.classList.add('d-none');
-        if (packsManagerContainer) packsManagerContainer.classList.add('d-none');
         if (mainAppContainer) mainAppContainer.classList.remove('d-none');
         updateStatistics();
       }
@@ -7357,8 +6064,6 @@
               rows: OFF</button>
             <button type="button" class="btn btn-outline-primary fw-bold" id="importToggleColumnFilterBtn">Filter
               columns on import: OFF</button>
-            <button type="button" class="btn btn-outline-primary fw-bold" id="importToggleMergeDuplicatesBtn">Merge
-              duplicate rows: OFF</button>
           </div>
           <div class="row g-2 mb-3">
             <div class="col-md-4">

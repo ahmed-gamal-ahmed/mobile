@@ -259,8 +259,6 @@
             <thead class="table-dark">
               <tr>
                 <th>Operation Name</th>
-                <th>Mode</th>
-                <th>Status</th>
                 <th>Auditors</th>
                 <th>Driver</th>
                 <th>Date &amp; Time</th>
@@ -272,7 +270,7 @@
             </thead>
             <tbody id="opsTableBody">
               <tr>
-                <td colspan="10" class="text-center text-muted py-4">
+                <td colspan="8" class="text-center text-muted py-4">
                   <span class="spinner-border spinner-border-sm me-2"></span>Loading operations...
                 </td>
               </tr>
@@ -354,19 +352,15 @@
     // ─── Load All Operations ───────────────────────────────────────────────────
     async function loadOperations() {
       try {
-        db.collection("savedOperations")
+        const snapshot = await db.collection("savedOperations")
           .orderBy("timestamp", "desc")
-          .onSnapshot((snapshot) => {
-            allOperations = [];
-            snapshot.forEach(doc => allOperations.push({ id: doc.id, ...doc.data() }));
-            applyFilters();
-          }, (err) => {
-            document.getElementById("opsTableBody").innerHTML =
-              `<tr><td colspan="10" class="text-center text-danger py-4">Failed to load operations: ${escHtml(err.message)}</td></tr>`;
-          });
+          .get();
+        allOperations = [];
+        snapshot.forEach(doc => allOperations.push({ id: doc.id, ...doc.data() }));
+        applyFilters();
       } catch (err) {
         document.getElementById("opsTableBody").innerHTML =
-          `<tr><td colspan="10" class="text-center text-danger py-4">Failed to load operations: ${escHtml(err.message)}</td></tr>`;
+          `<tr><td colspan="8" class="text-center text-danger py-4">Failed to load operations: ${escHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -430,20 +424,13 @@
       tbody.innerHTML = "";
 
       if (!ops || ops.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-4">No operations found.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">No operations found.</td></tr>`;
         return;
       }
 
       ops.forEach(op => {
         const dateStr = op.timestamp ? new Date(op.timestamp).toLocaleString() : "—";
         const auditors = (op.auditors && op.auditors.length) ? op.auditors.join(", ") : "—";
-        const modeBadge = (op.isOnlineScanning || op.storageMode === "online")
-          ? '<span class="badge bg-primary">Online</span>'
-          : '<span class="badge bg-secondary">Local</span>';
-        const statusRaw = (op.operationStatus || ((op.remainingCount || 0) === 0 ? "completed" : "in_progress")).toLowerCase();
-        const statusBadge = statusRaw === "completed"
-          ? '<span class="badge bg-success">Completed</span>'
-          : '<span class="badge bg-warning text-dark">In Progress</span>';
         const driverName = (() => {
           const n = (op.driverName || op.driver || "").toString().trim();
           return n || "—";
@@ -456,8 +443,6 @@
         tr.id = rowId;
         tr.innerHTML = `
           <td class="fw-semibold">${escHtml(op.operationName || "—")}</td>
-          <td>${modeBadge}</td>
-          <td>${statusBadge}</td>
           <td class="fs-small">${escHtml(auditors)}</td>
           <td class="fs-small">${escHtml(driverName)}</td>
           <td class="fs-small">${dateStr}</td>
@@ -479,7 +464,7 @@
         detailsTr.id = detailsId;
         detailsTr.className = "details-row d-none";
         const td = document.createElement("td");
-        td.colSpan = 10;
+        td.colSpan = 8;
         td.innerHTML = buildDetailsHTML(op);
         detailsTr.appendChild(td);
         tbody.appendChild(detailsTr);
@@ -518,17 +503,9 @@
 
       // Progress bar
       const driverDisp = (op.driverName || op.driver || "").toString().trim() || "—";
-      const scannerDisp = (op.scanOwnerName || op.createdByName || "—").toString().trim() || "—";
-      const modeDisp = (op.isOnlineScanning || op.storageMode === "online") ? "Online Scanning" : "Local";
-      const statusDisp = (op.operationStatus || ((op.remainingCount || 0) === 0 ? "completed" : "in_progress"))
-        .replace("_", " ");
-      const updatedDisp = op.updatedAt ? new Date(op.updatedAt).toLocaleString() : "—";
 
       let html = `<div class="details-inner">
-        <div class="mb-2 small"><strong>Mode:</strong> ${escHtml(modeDisp)} <span class="ms-2"><strong>Status:</strong> ${escHtml(statusDisp)}</span></div>
-        <div class="mb-2 small"><strong>Scanner:</strong> ${escHtml(scannerDisp)}</div>
         <div class="mb-2 small"><strong>Driver:</strong> ${escHtml(driverDisp)}</div>
-        <div class="mb-2 small"><strong>Last Update:</strong> ${escHtml(updatedDisp)}</div>
         <div class="mb-3">
           <div class="d-flex justify-content-between small fw-bold mb-1">
             <span class="text-success">Scanned: ${scanned} / ${total}</span>
@@ -587,18 +564,6 @@
     // ─── Load Operation → index.html (tracker mode) ───────────────────────────
     async function loadOperation(op) {
       if (!confirm(`Load "${op.operationName}" into the inventory app?`)) return;
-
-      const onlineOnly = localStorage.getItem("onlineOnlyMode") === "true";
-      if (onlineOnly) {
-        localStorage.setItem("pendingOnlineOperationId", op.id);
-        localStorage.setItem("trackerMode", "true");
-        if (window.parent !== window) {
-          window.parent.postMessage({ type: 'loadTrackerOperation' }, '*');
-        } else {
-          window.location.href = "index.html";
-        }
-        return;
-      }
 
       try {
         await ProductInventoryDB.init();

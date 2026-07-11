@@ -12,13 +12,6 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
     }
 
-    function isOperationOwner() {
-      return isSignedIn() && (
-        resource.data.createdBy == request.auth.uid ||
-        resource.data.scanOwnerUid == request.auth.uid
-      );
-    }
-
     match /users/{uid} {
       // User can read their own document
       allow read: if isSignedIn() && request.auth.uid == uid;
@@ -52,8 +45,7 @@ service cloud.firestore {
     match /savedOperations/{opId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn();
-      allow update: if isAdmin() || isOperationOwner();
-      allow delete: if isAdmin();
+      allow update, delete: if isAdmin();
     }
 
     // Admin assigns inventory to users; users may only mark status after load (see applyForceAssignment)
@@ -69,11 +61,6 @@ service cloud.firestore {
 
     // Shared barcode correction mappings
     match /barcodeMappings/{docId} {
-      allow read, write: if isSignedIn();
-    }
-
-    // Shared pack size mappings (barcode → pcs per pack)
-    match /packsMappings/{docId} {
       allow read, write: if isSignedIn();
     }
   }
