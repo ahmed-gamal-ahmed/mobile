@@ -180,6 +180,13 @@
         : [],
       statistics: session.statistics || {},
       settings: session.settings || {},
+      storageMode: session.storageMode === "online" ? "online" : "local",
+      isOnlineScanning: session.isOnlineScanning === true,
+      firestoreOperationId: session.firestoreOperationId || "",
+      scanOwnerUid: session.scanOwnerUid || "",
+      scanOwnerName: session.scanOwnerName || "",
+      operationStatus: session.operationStatus || "draft",
+      lastOnlineSyncAt: session.lastOnlineSyncAt || null,
       isActive: session.isActive !== false,
     };
 
@@ -573,6 +580,31 @@
     return row && Array.isArray(row.mappings) ? row.mappings : [];
   }
 
+  async function savePcsPerPackMappings(mappings) {
+    await init();
+    const entries = Array.isArray(mappings) ? mappings : [];
+    return enqueueWrite(() => {
+      const transaction = tx([STORES.settings], "readwrite");
+      return promisifyRequest(
+        transaction.objectStore(STORES.settings).put({
+          key: "pcsPerPack",
+          mappings: entries,
+          updatedAt: Date.now(),
+        })
+      );
+    });
+  }
+
+  async function getPcsPerPackMappings() {
+    await init();
+    const transaction = tx([STORES.settings], "readonly");
+    const row = await promisifyRequest(
+      transaction.objectStore(STORES.settings).get("pcsPerPack")
+    );
+    return row && Array.isArray(row.mappings) ? row.mappings : [];
+  }
+
+
   async function saveSavedOperation(operation) {
     await init();
     const op = {
@@ -590,9 +622,7 @@
     await writeChain;
   }
 
-  async function importOperation(op) {
-    await init();
-
+  function buildSessionFromOperation(op) {
     let excelData = op.excelData;
     if (typeof excelData === "string") {
       try {
@@ -653,22 +683,35 @@
     const session = {
       sessionId,
       orderName: op.operationName || op.fileName || "Imported Operation",
-      createdAt: now,
-      updatedAt: now,
+      createdAt: op.timestamp || op.createdAt || now,
+      updatedAt: op.updatedAt || op.timestamp || now,
       excelData: excelData || [],
       scannedProducts: scannedProducts || [],
       remainingProducts: remainingProducts || [],
       browseModeScannedProducts: [],
       remainingNotes: remainingNotes || {},
       barcodeMappings,
+      storageMode: op.storageMode === "online" || op.isOnlineScanning ? "online" : "local",
+      isOnlineScanning: !!op.isOnlineScanning || op.storageMode === "online",
+      firestoreOperationId: op.id || op.firestoreOperationId || "",
+      scanOwnerUid: op.scanOwnerUid || op.createdBy || "",
+      scanOwnerName: op.scanOwnerName || op.createdByName || "",
+      operationStatus: op.operationStatus || (remainingProducts && remainingProducts.length === 0 ? "completed" : "in_progress"),
+      lastOnlineSyncAt: op.updatedAt || op.timestamp || now,
       isActive: true,
     };
 
-    const validated = validateSession(session);
-    await saveSession(validated.session);
+    return validateSession(session).session;
+  }
+
+  async function importOperation(op) {
+    await init();
+
+    const validated = buildSessionFromOperation(op);
+    await saveSession(validated);
     removeLegacySessionKeys();
-    console.log("Session restored:", sessionId);
-    return validated.session;
+    console.log("Session restored:", validated.sessionId);
+    return validated;
   }
 
   async function importSessionData(importedSession) {
@@ -687,6 +730,13 @@
       remainingNotes: importedSession.remainingNotes || {},
       barcodeMappings: importedSession.editedBarcodes || [],
       settings: importedSession.settings || {},
+      storageMode: importedSession.storageMode === "online" ? "online" : "local",
+      isOnlineScanning: importedSession.isOnlineScanning === true,
+      firestoreOperationId: importedSession.firestoreOperationId || "",
+      scanOwnerUid: importedSession.scanOwnerUid || "",
+      scanOwnerName: importedSession.scanOwnerName || "",
+      operationStatus: importedSession.operationStatus || "draft",
+      lastOnlineSyncAt: importedSession.lastOnlineSyncAt || null,
       isActive: true,
     };
 
@@ -717,9 +767,13 @@
     clearSessionClearedFlag,
     saveBarcodeMappings,
     getBarcodeMappings,
+    savePcsPerPackMappings,
+    getPcsPerPackMappings,
+
     saveSavedOperation,
     importOperation,
     importSessionData,
+    buildSessionFromOperation,
     validateSession,
     flushPendingWrites,
     generateSessionId,
