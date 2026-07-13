@@ -2,66 +2,37 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isAdmin() {
-      return isSignedIn() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
-    }
-
+    // Allow public read and write access for userless mode
     match /users/{uid} {
-      // User can read their own document
-      allow read: if isSignedIn() && request.auth.uid == uid;
-
-      // Admin can read all user documents
-      allow read: if isAdmin();
-
-      // User can update ONLY their own lastSession field — not role or other fields
-      allow update: if isSignedIn() &&
-        request.auth.uid == uid &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["lastSession"]);
-
-      // Admin can write everything
-      allow write: if isAdmin();
-
-      // Allow initial creation
-      allow create: if isSignedIn();
-
+      allow read, write: if true;
       match /preferences/{docId} {
-        allow read, write: if isSignedIn() && request.auth.uid == uid;
+        allow read, write: if true;
       }
     }
 
-    // Global driver catalog — all signed-in users read (dropdowns); only admins manage
+    // Global driver catalog - public access
     match /drivers/{driverId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isAdmin();
+      allow read, write: if true;
     }
 
-    // Saved inventory operations — users create; only admins update/delete (e.g. driver field, cleanup)
+    // Saved inventory operations - public access
     match /savedOperations/{opId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
+      allow read, write: if true;
     }
 
-    // Admin assigns inventory to users; users may only mark status after load (see applyForceAssignment)
+    // Admin assignments - public access
     match /assignments/{targetUid} {
-      allow read: if isSignedIn() && (request.auth.uid == targetUid || isAdmin());
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (
-        isSignedIn() &&
-        request.auth.uid == targetUid &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"])
-      );
+      allow read, write: if true;
     }
 
-    // Shared barcode correction mappings
+    // Shared barcode correction mappings - public access
     match /barcodeMappings/{docId} {
-      allow read, write: if isSignedIn();
+      allow read, write: if true;
+    }
+
+    // Shared pack size mappings - public access
+    match /packsMappings/{docId} {
+      allow read, write: if true;
     }
   }
 }

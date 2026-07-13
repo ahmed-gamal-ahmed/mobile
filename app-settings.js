@@ -20,6 +20,7 @@
     columnFilterEnabled: false,
     tabbedScanningMode: false,
     showReceivedQtyColumn: true,
+    showPacksColumn: true,
     enableManualInput: true,
     fixedInputBar: false,
     logNotFoundBarcode: false,
@@ -34,7 +35,8 @@
     scannedCompactMode: false,
     desktopViewMode: false,       // Desktop-style layout on mobile (Chrome "Desktop site"-like)
     pcView: false,                // Legacy alias — synced with desktopViewMode
-    alphabetBrowseMode: false     // A–Z browse: PC layout + letter filter + last-4 scan
+    alphabetBrowseMode: false,    // A–Z browse: PC layout + letter filter + last-4 scan
+    doubleTapMoveEnabled: true    // Double-tap remaining row to move to scanned
   };
 
   /* ── CSS value maps ──────────────────────────────────────────────────── */
@@ -212,6 +214,7 @@
       document.body.classList.toggle('fit-table-screen', !!s.fitTableToScreen);
       document.body.classList.toggle('scanned-compact-mode', !!s.scannedCompactMode);
       document.body.classList.toggle('alphabet-browse-mode', !!s.alphabetBrowseMode);
+      document.body.classList.toggle('double-tap-move-mode', !!s.doubleTapMoveEnabled);
       _applyDesktopViewDom(s);
       if (window.RemainingAlphabetFilter && typeof RemainingAlphabetFilter.onBrowseModeChange === 'function') {
         RemainingAlphabetFilter.onBrowseModeChange(!!s.alphabetBrowseMode);
@@ -262,46 +265,18 @@
       _apply(_settings);
       // Dispatch event so the local window also reacts (storage event only fires for OTHER windows)
       window.dispatchEvent(new CustomEvent('appSettingsChanged', { detail: _settings }));
-      
-      // Fire-and-forget Firestore write (non-blocking for the UI)
-      if (db && uid) {
-        await this._writeFirestore(db, uid, _settings);
-      }
     },
 
     /**
-     * After auth resolves, load from Firestore and sync locally.
-     * Any Firestore value wins over localStorage (server is source of truth).
+     * Stubbed loadFromFirestore: Returns settings from localStorage.
      */
     loadFromFirestore: async function (db, uid) {
-      try {
-        const ref  = db.collection('users').doc(uid)
-                       .collection('preferences').doc('settings');
-        const snap = await ref.get();
-        if (snap.exists) {
-          Object.assign(_settings, snap.data());
-          _normalizeDesktopViewSettings(_settings);
-          localStorage.setItem(SETTINGS_KEY, JSON.stringify(_settings));
-          _apply(_settings);
-        } else {
-          // First login on this account — write defaults to Firestore
-          await this._writeFirestore(db, uid, _settings);
-        }
-      } catch (err) {
-        console.warn('[AppSettings] Firestore load failed (using localStorage):', err.message);
-      }
       return Object.assign({}, _settings);
     },
 
-    /** Write to Firestore (fire-and-forget) */
+    /** Stubbed writeFirestore */
     _writeFirestore: async function (db, uid, s) {
-      try {
-        await db.collection('users').doc(uid)
-                .collection('preferences').doc('settings')
-                .set(s, { merge: true });
-      } catch (err) {
-        console.warn('[AppSettings] Firestore save failed:', err.message);
-      }
+      // Do nothing in userless mode
     },
 
     /** Shared Translations Engine **/
@@ -389,6 +364,15 @@
       "Tabbed View allows switching between Scan and Remaining screens": "يتيح عرض التبويبات التبديل بين شاشة الفحص والمتبقي",
       "Show Received Quantity Column": "عرض عمود الكمية المستلمة",
       "Displays the Received Qty column in the Scanned Products table": "يعرض عمود الكمية المستلمة في جدول المنتجات الممسوحة",
+      "Show Packs Column": "عرض عمود العبوات",
+      "Displays the Packs column in both tables": "يعرض عمود العبوات في كلا الجدولين",
+      "Packs": "العبوات",
+      "Packs Manager": "إدارة العبوات",
+      "PCS per Pack": "قطع/العبوة",
+      "Product Barcode": "باركود المنتج",
+      "Packs Column": "عمود العبوات",
+      "Search products by barcode or description...": "بحث في المنتجات بالباركود أو الوصف...",
+      "Add/Update Pack Size": "إضافة/تعديل حجم العبوة",
       "Enable Manual Input": "تفعيل الإدخال اليدوي",
       "Allows typing numbers directly into the Received Qty column": "يسمح بكتابة الأرقام مباشرة في عمود الكمية المستلمة",
       "Log Not Found Barcodes": "تسجيل الباركود غير الموجود",
@@ -497,6 +481,8 @@
       "A-Z Browse Mode": "وضع تصفح A-Z",
       "A-Z Browse Mode: On": "وضع تصفح A-Z: تشغيل",
       "A-Z Browse Mode: Off": "وضع تصفح A-Z: إيقاف",
+      "Double-Tap Move: On": "النقر المزدوج للنقل: تشغيل",
+      "Double-Tap Move: Off": "النقر المزدوج للنقل: إيقاف",
       "Scan last 4 digits of barcode": "امسح آخر 4 أرقام من الباركود",
       "Desktop layout active": "تخطيط سطح المكتب مفعّل",
       "Force desktop-style layout on mobile (wide tables, pinned sidebar, horizontal scroll). Not page zoom.": "فرض تخطيط سطح المكتب على الجوال (جداول عريضة، قائمة جانبية ثابتة، تمرير أفقي). ليس تكبير الصفحة.",

@@ -519,6 +519,17 @@
             </div>
           </div>
 
+          <!-- Packs Column -->
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">Show Packs Column</div>
+              <div class="setting-description">Displays the Packs column in both tables</div>
+            </div>
+            <div class="form-check form-switch mb-0">
+              <input class="form-check-input" type="checkbox" id="settingsShowPacksColumn" role="switch">
+            </div>
+          </div>
+
           <!-- Enable Manual Input -->
           <div class="setting-row">
             <div>
@@ -703,6 +714,7 @@
       document.getElementById("settingsColumnFilter").checked = !!s.columnFilterEnabled;
       document.getElementById("settingsTabbedScanningMode").checked = !!s.tabbedScanningMode;
       document.getElementById("settingsShowReceivedQtyColumn").checked = s.showReceivedQtyColumn !== false;
+      document.getElementById("settingsShowPacksColumn").checked = s.showPacksColumn !== false;
       document.getElementById("settingsEnableManualInput").checked = s.enableManualInput !== false;
       document.getElementById("settingsFixedInputBar").checked = !!s.fixedInputBar;
       document.getElementById("settingsLogNotFound").checked = s.logNotFoundBarcode;
@@ -736,7 +748,7 @@
     function updateSettingAndSave(key, value) {
       const s = AppSettings.get();
       s[key] = value;
-      AppSettings.save(s, db, _currentUserUid);
+      AppSettings.save(s, null, null);
       syncUI();
       showSavedToast();
     }
@@ -796,6 +808,11 @@
       updateSettingAndSave("showReceivedQtyColumn", e.target.checked);
     });
 
+    // ── Wire up: Packs Column ────────────────────────────────────────────────
+    document.getElementById("settingsShowPacksColumn").addEventListener("change", (e) => {
+      updateSettingAndSave("showPacksColumn", e.target.checked);
+    });
+
     // ── Wire up: Manual Input ───────────────────────────────────────────────
     document.getElementById("settingsEnableManualInput").addEventListener("change", (e) => {
       updateSettingAndSave("enableManualInput", e.target.checked);
@@ -829,7 +846,7 @@
 
     document.getElementById("settingsDesktopViewMode").addEventListener("change", async (e) => {
       const on = e.target.checked;
-      await AppSettings.save({ desktopViewMode: on, pcView: on }, db, _currentUserUid);
+      await AppSettings.save({ desktopViewMode: on, pcView: on }, null, null);
       syncUI();
       showSavedToast();
     });
@@ -842,51 +859,24 @@
     // ── Reset ─────────────────────────────────────────────────────────────────
     document.getElementById("resetSettingsBtn").addEventListener("click", () => {
       if (!confirm("Reset all settings to default values?")) return;
-      AppSettings.save(AppSettings.DEFAULTS, db, _currentUserUid);
+      AppSettings.save(AppSettings.DEFAULTS, null, null);
       syncUI();
       showSavedToast();
     });
 
-    // ── Auth Guard ────────────────────────────────────────────────────────────
-    auth.onAuthStateChanged(async (firebaseUser) => {
+    // ── Local Initialization (Bypassing Auth Guard) ───────────────────────────
+    window.addEventListener("DOMContentLoaded", () => {
       const loadingEl = document.getElementById("authLoadingScreen");
-      if (!firebaseUser) {
-        if (window.parent === window) {
-          window.location.href = "index.html";
-        }
-        return;
+      if (loadingEl) {
+        loadingEl.style.display = "none";
       }
-      try {
-        const userDoc = await db.collection("users").doc(firebaseUser.uid).get();
-        if (!userDoc.exists) {
-          await auth.signOut();
-          window.location.href = "index.html";
-          return;
-        }
-        const data = userDoc.data();
-
-        _currentUserUid = firebaseUser.uid;
-
-        // Show user name in navbar
-        document.getElementById("settingsUserLabel").textContent = "👤 " + (data.displayName || firebaseUser.email);
-
-        // Show admin link if admin
-        if (data.role === "admin") {
-          document.getElementById("adminDashboardLink").classList.remove("d-none");
-        }
-
-        // LOAD FROM FIRESTORE
-        await AppSettings.loadFromFirestore(db, firebaseUser.uid);
-
-      } catch (err) {
-        console.error("Settings auth error:", err);
-        window.location.href = "index.html";
-        return;
-      }
-
-      // Auth passed — show UI, hide loading
-      loadingEl.style.display = "none";
       document.getElementById("settingsMain").style.display = "";
+
+      // Show user name in navbar
+      document.getElementById("settingsUserLabel").textContent = "👤 Local User";
+
+      // Show admin link by default
+      document.getElementById("adminDashboardLink").classList.remove("d-none");
 
       // Sync controls to current settings
       syncUI();

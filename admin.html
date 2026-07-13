@@ -536,6 +536,8 @@
               <tr>
                 <th style="width:42px;"><input type="checkbox" id="opsSelectAll" class="form-check-input"></th>
                 <th>Operation Name</th>
+                <th>Mode</th>
+                <th>Status</th>
                 <th class="ops-col-created">Created By</th>
                 <th class="ops-col-auditors">Auditors</th>
                 <th class="ops-col-driver">Driver</th>
@@ -548,7 +550,7 @@
             </thead>
             <tbody id="opsTableBody">
               <tr>
-                <td colspan="10" class="text-center text-muted py-4">Loading operations...</td>
+                <td colspan="12" class="text-center text-muted py-4">Loading operations...</td>
               </tr>
             </tbody>
           </table>
@@ -947,52 +949,34 @@
     let assignPreviewModal = null;
     let privateSheetsBaseUrlAdmin = DEFAULT_PRIVATE_SHEETS_BASE_URL;
 
-    // ─── Auth Guard ───────────────────────────────────────────────────────────
-    auth.onAuthStateChanged(async (firebaseUser) => {
-      if (!firebaseUser) {
-        if (window.parent === window) {
-          window.location.href = "index.html";
-        }
-        return;
-      }
-      try {
-        const doc = await db.collection("users").doc(firebaseUser.uid).get();
-        const role = doc.exists ? (doc.data().role || "").toLowerCase() : "";
-        if (role !== "admin") {
-          if (window.parent === window) {
-            await auth.signOut();
-            alert("Access Denied: Admin privileges required.");
-            window.location.href = "index.html";
-          }
-          return;
-        }
-        const data = doc.data();
-        currentAdmin = { uid: firebaseUser.uid, email: data.email, displayName: data.displayName, role: "admin" };
-        document.getElementById("adminNameLabel").textContent = `👤 ${currentAdmin.displayName}`;
-      } catch (err) {
-        console.error("Auth guard error:", err);
-        window.location.href = "index.html";
-        return;
+    // ─── Local Initialization (Bypassing Auth Guard) ───────────────────────────
+    window.addEventListener("DOMContentLoaded", () => {
+      currentAdmin = { uid: "local-admin", email: "admin@local.com", displayName: "Local Admin", role: "admin" };
+      const adminNameLabel = document.getElementById("adminNameLabel");
+      if (adminNameLabel) {
+        adminNameLabel.textContent = `👤 ${currentAdmin.displayName}`;
       }
 
-      // LOAD PREFERENCES
-      await AppSettings.loadFromFirestore(db, firebaseUser.uid);
       AppSettings.applyTranslations();
 
-      document.getElementById("pageSpinner").style.display = "none";
-      document.getElementById("mainContent").style.display = "";
+      const spinner = document.getElementById("pageSpinner");
+      if (spinner) spinner.style.display = "none";
+      const mainContent = document.getElementById("mainContent");
+      if (mainContent) mainContent.style.display = "";
 
-      loadUsers();
-      loadOperations();
-      loadAssignUsers();
-      initAdminPrivateSheetsBaseUrlSetting();
-      startDriversListener();
+      // Load data from Firestore (wrapped in try-catch in case firebase is not signed in or fails)
+      try { loadUsers(); } catch(e) { console.warn("Failed to load users:", e); }
+      try { loadOperations(); } catch(e) { console.warn("Failed to load operations:", e); }
+      try { loadAssignUsers(); } catch(e) { console.warn("Failed to load assign users:", e); }
+      try { initAdminPrivateSheetsBaseUrlSetting(); } catch(e) { console.warn("Failed to init private sheets setting:", e); }
+      try { startDriversListener(); } catch(e) { console.warn("Failed to start drivers listener:", e); }
     });
 
     // ─── Logout ────────────────────────────────────────────────────────────────
-    document.getElementById("logoutBtn").addEventListener("click", () => {
-      auth.signOut().then(() => { window.location.href = "index.html"; });
-    });
+    const logoutBtn = document.getElementById("logoutBtn");
+    if (logoutBtn) {
+      logoutBtn.style.display = "none"; // Hide logout button in userless mode
+    }
 
     // ─── Tab lazy load ─────────────────────────────────────────────────────────
     document.getElementById("tab-ops-btn").addEventListener("shown.bs.tab", () => {
@@ -1452,14 +1436,17 @@
 
     async function loadOperations() {
       const tbody = document.getElementById("opsTableBody");
-      tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading operations...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="12" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading operations...</td></tr>`;
       try {
-        const snapshot = await db.collection("savedOperations").orderBy("timestamp", "desc").get();
-        allOperations = [];
-        snapshot.forEach(doc => allOperations.push({ id: doc.id, ...doc.data() }));
-        renderOperationsTable();
+        db.collection("savedOperations").orderBy("timestamp", "desc").onSnapshot((snapshot) => {
+          allOperations = [];
+          snapshot.forEach(doc => allOperations.push({ id: doc.id, ...doc.data() }));
+          renderOperationsTable();
+        }, (err) => {
+          tbody.innerHTML = `<tr><td colspan="12" class="text-center text-danger py-4">Failed to load: ${err.message}</td></tr>`;
+        });
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-4">Failed to load: ${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="text-center text-danger py-4">Failed to load: ${err.message}</td></tr>`;
       }
     }
 
@@ -1483,6 +1470,13 @@
         const tr = document.createElement("tr");
         const dateStr = op.timestamp ? new Date(op.timestamp).toLocaleString() : "—";
         const auditors = (op.auditors && op.auditors.length) ? op.auditors.join(", ") : "—";
+        const modeBadge = (op.isOnlineScanning || op.storageMode === "online")
+          ? '<span class="badge bg-primary">Online</span>'
+          : '<span class="badge bg-secondary">Local</span>';
+        const statusRaw = (op.operationStatus || ((op.remainingCount || 0) === 0 ? "completed" : "in_progress")).toLowerCase();
+        const statusBadge = statusRaw === "completed"
+          ? '<span class="badge bg-success">Completed</span>'
+          : '<span class="badge bg-warning text-dark">In Progress</span>';
 
         const tdCb = document.createElement("td");
         const cb = document.createElement("input");
@@ -1495,6 +1489,12 @@
         tdName.className = "fw-semibold";
         tdName.textContent = op.operationName || "—";
 
+        const tdMode = document.createElement("td");
+        tdMode.innerHTML = modeBadge;
+
+        const tdStatus = document.createElement("td");
+        tdStatus.innerHTML = statusBadge;
+
         const tdCreated = document.createElement("td");
         tdCreated.className = "fs-small";
         tdCreated.textContent = op.createdByName || "—";
@@ -1505,6 +1505,8 @@
 
         tr.appendChild(tdCb);
         tr.appendChild(tdName);
+        tr.appendChild(tdMode);
+        tr.appendChild(tdStatus);
         tr.appendChild(tdCreated);
         tr.appendChild(tdAud);
         tr.appendChild(buildDriverSelectForOp(op));
@@ -1546,7 +1548,7 @@
       });
 
       if (shown === 0) {
-        tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-4">No operations found.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="text-center text-muted py-4">No operations found.</td></tr>`;
       }
 
       document.getElementById("opStatTotal").textContent = `Operations: ${shown}`;

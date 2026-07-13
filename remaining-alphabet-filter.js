@@ -1,5 +1,6 @@
 /**
  * A–Z quick filter — Remaining + Scanned tables (A-Z Browse Mode only).
+ * Each letter click narrows by the next character in the product name.
  */
 (function () {
   'use strict';
@@ -8,11 +9,14 @@
   const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   const FILTER_KEYS = ['All'].concat(LETTERS, ['#']);
   const BROWSE_DESKTOP_KEY = 'alphabetBrowseSavedDesktop';
+  const MAX_FILTER_DEPTH = 2;
 
-  let activeFilter = 'All';
+  /** @type {string[]} letters at positions 0, 1… in the product name (max 2 steps) */
+  let filterPrefix = [];
   let browseModeActive = false;
   let sidebarEl = null;
   let innerEl = null;
+  let prefixIndicatorEl = null;
   let initialized = false;
 
   function isBrowseModeActive() {
@@ -22,12 +26,16 @@
     return document.body && document.body.classList.contains('alphabet-browse-mode');
   }
 
-  function getLetterBucket(name) {
+  function getLetterBucketAt(name, position) {
     const text = String(name == null ? '' : name).trim();
-    if (!text) return '#';
-    const ch = text.charAt(0).toUpperCase();
+    if (position >= text.length) return null;
+    const ch = text.charAt(position).toUpperCase();
     if (ch >= 'A' && ch <= 'Z') return ch;
     return '#';
+  }
+
+  function getLetterBucket(name) {
+    return getLetterBucketAt(name, 0) || '#';
   }
 
   function getProductNameFromRow(tr) {
@@ -57,14 +65,48 @@
     return names;
   }
 
-  function computeCountsFromNames(names) {
-    const counts = { All: names.length, '#': 0 };
-    LETTERS.forEach(function (L) { counts[L] = 0; });
-    for (let i = 0; i < names.length; i++) {
-      const bucket = getLetterBucket(names[i]);
-      counts[bucket]++;
+  function matchesPrefix(name) {
+    if (filterPrefix.length === 0) return true;
+    for (let i = 0; i < filterPrefix.length; i++) {
+      if (getLetterBucketAt(name, i) !== filterPrefix[i]) return false;
     }
+    return true;
+  }
+
+  function getNamesMatchingPrefix(names) {
+    return names.filter(matchesPrefix);
+  }
+
+  function computeCountsFromNames(names) {
+    const counts = { All: 0, '#': 0 };
+    LETTERS.forEach(function (L) { counts[L] = 0; });
+
+    const matching = getNamesMatchingPrefix(names);
+    counts.All = matching.length;
+
+    const depth = filterPrefix.length;
+    matching.forEach(function (name) {
+      const bucket = getLetterBucketAt(name, depth);
+      if (bucket) counts[bucket]++;
+    });
+
     return counts;
+  }
+
+  function updatePrefixIndicator() {
+    if (!prefixIndicatorEl) return;
+    if (filterPrefix.length === 0) {
+      prefixIndicatorEl.textContent = '';
+      prefixIndicatorEl.classList.add('d-none');
+      return;
+    }
+    prefixIndicatorEl.textContent = filterPrefix.join(' › ');
+    prefixIndicatorEl.classList.remove('d-none');
+    prefixIndicatorEl.title =
+      'Filtering by name: ' +
+      filterPrefix.map(function (ch, i) {
+        return 'char ' + (i + 1) + ' = ' + ch;
+      }).join(', ');
   }
 
   function buildSidebarDom() {
@@ -74,6 +116,11 @@
     sidebarEl.id = 'remainingAlphabetFilter';
     sidebarEl.className = 'remaining-alphabet-filter d-none';
     sidebarEl.setAttribute('aria-label', 'Products alphabet filter (scanned and remaining)');
+
+    prefixIndicatorEl = document.createElement('div');
+    prefixIndicatorEl.className = 'alphabet-filter-prefix d-none';
+    prefixIndicatorEl.setAttribute('aria-live', 'polite');
+    sidebarEl.appendChild(prefixIndicatorEl);
 
     innerEl = document.createElement('div');
     innerEl.className = 'remaining-alphabet-filter-inner';
@@ -110,6 +157,10 @@
 
   function updateCountLabels(counts) {
     if (!innerEl) return;
+    const depth = filterPrefix.length;
+    const depthLabel = depth === 0 ? '1st' : '2nd';
+    const atMaxDepth = filterPrefix.length >= MAX_FILTER_DEPTH;
+
     innerEl.querySelectorAll('.alphabet-filter-btn').forEach(function (btn) {
       const key = btn.dataset.letter;
       const count = counts[key] != null ? counts[key] : 0;
@@ -117,19 +168,36 @@
       if (countEl) {
         countEl.textContent = count > 0 ? String(count) : '';
       }
-      btn.title = key === 'All'
-        ? 'All (' + count + ')'
-        : (count > 0 ? key + ' (' + count + ')' : key + ' (0)');
+      if (key === 'All') {
+        btn.title = filterPrefix.length > 0
+          ? 'Clear filter (' + counts.All + ' shown)'
+          : 'All (' + count + ')';
+      } else if (atMaxDepth) {
+        btn.title = count > 0
+          ? 'Max 2 steps — tap All to reset (' + count + ')'
+          : 'Max 2 steps reached';
+      } else {
+        btn.title = count > 0
+          ? depthLabel + ' char ' + key + ' (' + count + ')'
+          : depthLabel + ' char ' + key + ' (0)';
+      }
       btn.classList.toggle('is-empty', count === 0 && key !== 'All');
-      btn.disabled = key !== 'All' && count === 0;
+      btn.disabled = key !== 'All' && (count === 0 || atMaxDepth);
     });
   }
 
   function updateActiveButton() {
     if (!innerEl) return;
+    const lastLetter = filterPrefix.length > 0 ? filterPrefix[filterPrefix.length - 1] : null;
     innerEl.querySelectorAll('.alphabet-filter-btn').forEach(function (btn) {
-      btn.classList.toggle('is-active', btn.dataset.letter === activeFilter);
+      const key = btn.dataset.letter;
+      if (filterPrefix.length === 0) {
+        btn.classList.toggle('is-active', key === 'All');
+      } else {
+        btn.classList.toggle('is-active', key === lastLetter);
+      }
     });
+    updatePrefixIndicator();
   }
 
   function tagRowLetter(tr, nameOrRowData) {
@@ -145,9 +213,7 @@
     const remainingBody = document.getElementById('remainingTableBody');
     if (remainingBody) {
       Array.from(remainingBody.rows).forEach(function (tr) {
-        if (!tr.dataset.filterLetter) {
-          tagRowLetter(tr, getProductNameFromRow(tr));
-        }
+        tagRowLetter(tr, getProductNameFromRow(tr));
       });
     }
     const scannedBody = document.getElementById('productTableBody');
@@ -163,11 +229,8 @@
     let firstMatch = null;
     for (let i = 0; i < tbody.rows.length; i++) {
       const row = tbody.rows[i];
-      if (!row.dataset.filterLetter) {
-        tagRowLetter(row, getProductNameFromRow(row));
-      }
-      const bucket = row.dataset.filterLetter || '#';
-      const visible = activeFilter === 'All' || bucket === activeFilter;
+      const name = getProductNameFromRow(row);
+      const visible = matchesPrefix(name);
       row.classList.toggle('alphabet-filter-hidden', !visible);
       if (visible && !firstMatch) firstMatch = row;
     }
@@ -179,7 +242,7 @@
     const scannedFirst = filterTableBody(document.getElementById('productTableBody'));
     const firstMatch = remainingFirst || scannedFirst;
 
-    if (scrollToFirst && firstMatch && activeFilter !== 'All') {
+    if (scrollToFirst && firstMatch && filterPrefix.length > 0) {
       requestAnimationFrame(function () {
         firstMatch.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       });
@@ -203,9 +266,25 @@
 
   function setFilter(letter, scrollToFirst) {
     if (FILTER_KEYS.indexOf(letter) === -1) return;
-    activeFilter = letter;
+
+    if (letter === 'All') {
+      filterPrefix = [];
+    } else if (filterPrefix.length < MAX_FILTER_DEPTH) {
+      filterPrefix = filterPrefix.concat([letter]);
+    } else {
+      return;
+    }
+
     updateActiveButton();
-    applyFilterToDom(!!scrollToFirst);
+    refresh({ scrollToFirst: !!scrollToFirst });
+  }
+
+  function clearFilter() {
+    filterPrefix = [];
+    if (!isBrowseModeActive()) return;
+    if (!initialized) init();
+    updateActiveButton();
+    refresh({ scrollToFirst: false });
   }
 
   function refresh(options) {
@@ -216,15 +295,18 @@
     if (!initialized) init();
     const opts = options || {};
     retagAllRows();
-    const counts = computeCountsFromNames(collectAllProductNames());
+    const names = collectAllProductNames();
+    const counts = computeCountsFromNames(names);
 
-    updateCountLabels(counts);
-    updateVisibility();
-
-    if (activeFilter !== 'All' && counts[activeFilter] === 0) {
-      activeFilter = 'All';
+    if (filterPrefix.length > 0 && counts.All === 0) {
+      filterPrefix = [];
+      const resetCounts = computeCountsFromNames(names);
+      updateCountLabels(resetCounts);
+    } else {
+      updateCountLabels(counts);
     }
 
+    updateVisibility();
     updateActiveButton();
     applyFilterToDom(!!opts.scrollToFirst);
   }
@@ -238,7 +320,7 @@
   }
 
   function reset() {
-    activeFilter = 'All';
+    filterPrefix = [];
     browseModeActive = false;
     if (innerEl) {
       innerEl.querySelectorAll('.alphabet-filter-btn').forEach(function (btn) {
@@ -248,6 +330,10 @@
         const countEl = btn.querySelector('.alphabet-filter-count');
         if (countEl) countEl.textContent = '';
       });
+    }
+    if (prefixIndicatorEl) {
+      prefixIndicatorEl.textContent = '';
+      prefixIndicatorEl.classList.add('d-none');
     }
     document.body.classList.remove('remaining-alphabet-filter-active');
     if (sidebarEl) sidebarEl.classList.add('d-none');
@@ -281,7 +367,7 @@
       return;
     }
     if (!initialized) init();
-    activeFilter = 'All';
+    filterPrefix = [];
     updateActiveButton();
     refresh({ scrollToFirst: false });
   }
@@ -299,6 +385,7 @@
     init: init,
     refresh: refresh,
     reset: reset,
+    clearFilter: clearFilter,
     setFilter: setFilter,
     updateVisibility: updateVisibility,
     ensureVisible: ensureVisible,
@@ -306,7 +393,10 @@
     tagRemainingRow: tagRemainingRow,
     tagScannedRow: tagScannedRow,
     getLetterBucket: getLetterBucket,
-    getActiveFilter: function () { return activeFilter; },
+    getActiveFilter: function () {
+      return filterPrefix.length > 0 ? filterPrefix[filterPrefix.length - 1] : 'All';
+    },
+    getFilterPrefix: function () { return filterPrefix.slice(); },
     isBrowseModeActive: isBrowseModeActive,
     BROWSE_DESKTOP_KEY: BROWSE_DESKTOP_KEY
   };
