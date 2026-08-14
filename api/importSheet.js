@@ -20,10 +20,9 @@ const SPREADSHEET_ID = "1aFFy_qXh-dNok4sn6j42RMmdF55MzX5M838zX6svWzo";
 
 async function authenticateAndAuthorize(req, requiredRoles) {
   const header = req.headers.authorization || "";
+  // Userless / local mode: allow requests without a Firebase ID token.
   if (!header.startsWith("Bearer ")) {
-    const err = new Error("Missing auth token");
-    err.status = 401;
-    throw err;
+    return { uid: "anonymous", role: "user" };
   }
   const idToken = header.slice("Bearer ".length);
   const decoded = await admin.auth().verifyIdToken(idToken);

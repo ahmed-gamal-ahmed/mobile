@@ -4031,17 +4031,25 @@
         } catch (_) { }
       }
 
+      async function getPrivateSheetsAuthHeaders(extra = {}) {
+        const headers = { ...extra };
+        try {
+          const user = firebase.auth && firebase.auth().currentUser;
+          if (user) {
+            headers.Authorization = `Bearer ${await user.getIdToken()}`;
+          }
+        } catch (_) { }
+        return headers;
+      }
+
       async function fetchIndexPrivateSheetNames(forceRefresh = false) {
         const cached = getIndexPrivateSheetCache(forceRefresh);
         if (cached) return cached;
-        const user = firebase.auth().currentUser;
-        if (!user) throw new Error("Please login again.");
-        const token = await user.getIdToken();
         const res = await fetch(`${PRIVATE_SHEETS_BASE_URL}/getSheetNames`, {
           method: "GET",
-          headers: { "Authorization": `Bearer ${token}` }
+          headers: await getPrivateSheetsAuthHeaders()
         });
-        const body = await res.json();
+        const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(body.error || "API error");
         const names = Array.isArray(body.sheetNames) ? body.sheetNames : [];
         setIndexPrivateSheetCache(names);
@@ -4049,18 +4057,12 @@
       }
 
       async function fetchIndexPrivateSheetData(sheetName) {
-        const user = firebase.auth().currentUser;
-        if (!user) throw new Error("Please login again.");
-        const token = await user.getIdToken();
         const res = await fetch(`${PRIVATE_SHEETS_BASE_URL}/importSheet`, {
           method: "POST",
-          headers: {
-            "Authorization": `Bearer ${token}`,
-            "Content-Type": "application/json"
-          },
+          headers: await getPrivateSheetsAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ sheetName })
         });
-        const body = await res.json();
+        const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(body.error || "API error");
         return Array.isArray(body.values) ? body.values : [];
       }
