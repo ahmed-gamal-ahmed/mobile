@@ -4411,58 +4411,172 @@
       return mappings;
     }
 
-    const REQUIRED_COLUMNS = [
-      "description",
-      "bar code",
-      "work quantity",
-      "item number",
-      "location"
+    const IMPORT_REQUIRED_COLUMNS = [
+      {
+        key: "description",
+        display: "Description",
+        aliases: [
+          "description", "discription", "desc", "product description", "item description",
+          "product name", "وصف", "الوصف", "اسم المنتج"
+        ]
+      },
+      {
+        key: "bar code",
+        display: "Bar code",
+        aliases: [
+          "bar code", "barcode", "bar codes", "barcodes", "ean", "gtin",
+          "باركود", "الباركود"
+        ]
+      },
+      {
+        key: "work quantity",
+        display: "Work quantity",
+        aliases: [
+          "work quantity", "work qty", "quantity", "qty", "qty.", "workquantity",
+          "كمية", "الكمية", "كمية العمل"
+        ]
+      },
+      {
+        key: "item number",
+        display: "Item number",
+        aliases: [
+          "item number", "item no", "item no.", "item #", "itemnumber", "item id",
+          "رقم الصنف", "رقم العنصر", "رقم المنتج"
+        ]
+      },
+      {
+        key: "location",
+        display: "Location",
+        aliases: [
+          "location", "loc", "pick location", "bin", "موقع", "الموقع", "المكان"
+        ]
+      }
     ];
 
-    const COLUMN_DISPLAY_NAMES = [
-      "Description",
-      "Bar code",
-      "Work quantity",
-      "Item number",
-      "Location"
-    ];
+    // Back-compat aliases used elsewhere in this file
+    const REQUIRED_COLUMNS = IMPORT_REQUIRED_COLUMNS.map((c) => c.key);
+    const COLUMN_DISPLAY_NAMES = IMPORT_REQUIRED_COLUMNS.map((c) => c.display);
+
+    function normalizeImportHeader(h) {
+      return String(h ?? "")
+        .replace(/[\u200e\u200f\ufeff\u00a0]/g, "")
+        .trim()
+        .toLowerCase()
+        .replace(/[_./\\#+-]+/g, " ")
+        .replace(/\s+/g, " ");
+    }
+
+    function compactImportHeader(h) {
+      return normalizeImportHeader(h).replace(/\s+/g, "");
+    }
+
+    function importHeaderMatchesAlias(header, alias) {
+      const normalized = normalizeImportHeader(header);
+      const aliasNorm = normalizeImportHeader(alias);
+      if (!normalized || !aliasNorm) return false;
+      if (normalized === aliasNorm) return true;
+      if (compactImportHeader(normalized) === compactImportHeader(aliasNorm)) return true;
+      // Avoid short-alias false positives (e.g. "name", "loc", "qty")
+      if (aliasNorm.length >= 4 && (normalized.includes(aliasNorm) || aliasNorm.includes(normalized))) {
+        return true;
+      }
+      return false;
+    }
+
+    function resolveRequiredColumnIndices(headerRow, options = {}) {
+      const allowFallback = options.allowFallback !== false;
+      const headers = Array.isArray(headerRow) ? headerRow : [];
+      const indices = IMPORT_REQUIRED_COLUMNS.map(() => -1);
+      const used = new Set();
+
+      IMPORT_REQUIRED_COLUMNS.forEach((col, requiredIndex) => {
+        for (let colIndex = 0; colIndex < headers.length; colIndex++) {
+          if (used.has(colIndex)) continue;
+          if (col.aliases.some((alias) => importHeaderMatchesAlias(headers[colIndex], alias))) {
+            indices[requiredIndex] = colIndex;
+            used.add(colIndex);
+            break;
+          }
+        }
+      });
+
+      if (!allowFallback) return indices;
+
+      const DESCRIPTION_INDEX = 0;
+      const BARCODE_INDEX = 1;
+
+      // Common sheet layout: Description sits immediately before Bar code
+      if (indices[DESCRIPTION_INDEX] === -1 && indices[BARCODE_INDEX] > 0) {
+        const candidate = indices[BARCODE_INDEX] - 1;
+        if (!used.has(candidate)) {
+          indices[DESCRIPTION_INDEX] = candidate;
+          used.add(candidate);
+        }
+      }
+
+      // Last resort: first unused column is Description
+      if (indices[DESCRIPTION_INDEX] === -1 && headers.length > 0 && !used.has(0)) {
+        indices[DESCRIPTION_INDEX] = 0;
+        used.add(0);
+      }
+
+      // If this looks like the standard 5-column layout, fill any remaining gaps by position
+      const matchedCount = indices.filter((idx) => idx !== -1).length;
+      if (matchedCount >= 2 && headers.length >= 5) {
+        for (let i = 0; i < IMPORT_REQUIRED_COLUMNS.length; i++) {
+          if (indices[i] !== -1) continue;
+          if (used.has(i)) continue;
+          indices[i] = i;
+          used.add(i);
+        }
+      }
+
+      return indices;
+    }
+
+    function findImportHeaderRowIndex(parsedData) {
+      if (!parsedData || parsedData.length === 0) return 0;
+      let bestIdx = 0;
+      let bestScore = -1;
+      const scanLimit = Math.min(5, parsedData.length);
+      for (let i = 0; i < scanLimit; i++) {
+        // Score alias matches only so data rows don't win via positional fallbacks
+        const score = resolveRequiredColumnIndices(parsedData[i], { allowFallback: false })
+          .filter((idx) => idx !== -1).length;
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+      // Only skip leading rows when a later row is clearly the real header
+      return bestScore >= 2 ? bestIdx : 0;
+    }
 
     function filterToRequiredColumns(parsedData) {
       if (!parsedData || parsedData.length === 0) return [];
 
-      // Find header row and normalize
-      const headerRow = parsedData[0];
-      const normalizedHeaders = headerRow.map(h =>
-        (h === null || h === undefined ? "" : h.toString().trim().toLowerCase())
-      );
-
-      // Find index of each required column in the file
-      const columnIndexMap = REQUIRED_COLUMNS.map(colName =>
-        normalizedHeaders.findIndex(h => h === colName)
-      );
-
-      // Build filtered header row — only include found columns
+      const headerRowIndex = findImportHeaderRowIndex(parsedData);
+      const headerRow = parsedData[headerRowIndex];
+      const columnIndexMap = resolveRequiredColumnIndices(headerRow);
       const filteredHeaders = [];
       const validColumnIndices = [];
 
-      REQUIRED_COLUMNS.forEach((colName, i) => {
-        if (columnIndexMap[i] !== -1) {
-          filteredHeaders.push(COLUMN_DISPLAY_NAMES[i]);
-          validColumnIndices.push({ requiredIndex: i, fileIndex: columnIndexMap[i] });
-        }
+      // Keep fixed order: Description, Bar code, Work quantity, Item number, Location
+      columnIndexMap.forEach((fileIndex, requiredIndex) => {
+        if (fileIndex === -1) return;
+        filteredHeaders.push(IMPORT_REQUIRED_COLUMNS[requiredIndex].display);
+        validColumnIndices.push(fileIndex);
       });
 
       if (filteredHeaders.length === 0) return [];
 
-      // Build filtered data rows
       const filteredData = [filteredHeaders];
-      for (let rowIdx = 1; rowIdx < parsedData.length; rowIdx++) {
-        const originalRow = parsedData[rowIdx];
-        const filteredRow = validColumnIndices.map(({ fileIndex }) => {
+      for (let rowIdx = headerRowIndex + 1; rowIdx < parsedData.length; rowIdx++) {
+        const originalRow = Array.isArray(parsedData[rowIdx]) ? parsedData[rowIdx] : [];
+        filteredData.push(validColumnIndices.map((fileIndex) => {
           const cell = originalRow[fileIndex];
           return cell === null || cell === undefined ? "" : cell;
-        });
-        filteredData.push(filteredRow);
+        }));
       }
 
       return filteredData;
@@ -6870,43 +6984,11 @@
       }
 
       if (importPreviewOptions.columnFilter) {
-        const REQUIRED_COLUMNS_LOWER = ["description", "bar code", "work quantity", "item number", "location"];
-        const COLUMN_DISPLAY_NAMES = ["Description", "Bar code", "Work quantity", "Item number", "Location"];
-
-        const headerRow = processedData[0];
-        const normalizedHeaders = headerRow.map(h =>
-          (h === null || h === undefined ? "" : h.toString().trim().toLowerCase())
-        );
-
-        const columnIndexMap = REQUIRED_COLUMNS_LOWER.map(colName =>
-          normalizedHeaders.findIndex(h => h === colName)
-        );
-
-        const filteredHeaders = [];
-        const validColumnIndices = [];
-
-        REQUIRED_COLUMNS_LOWER.forEach((colName, i) => {
-          if (columnIndexMap[i] !== -1) {
-            filteredHeaders.push(COLUMN_DISPLAY_NAMES[i]);
-            validColumnIndices.push({ requiredIndex: i, fileIndex: columnIndexMap[i] });
-          }
-        });
-
-        if (filteredHeaders.length === 0) {
+        const filteredData = filterToRequiredColumns(processedData);
+        if (!filteredData.length) {
           if (showErrorAlert) alert("No matching columns found in the file.\n\nPlease ensure the file contains at least one of:\nDescription, Bar code, Work quantity, Item number, Location.\n\nOr turn OFF 'Filter Columns on Import' to import all columns.");
           return false;
         }
-
-        const filteredData = [filteredHeaders];
-        for (let rowIdx = 1; rowIdx < processedData.length; rowIdx++) {
-          const originalRow = processedData[rowIdx];
-          const filteredRow = validColumnIndices.map(({ fileIndex }) => {
-            const cell = originalRow[fileIndex];
-            return cell === null || cell === undefined ? "" : cell;
-          });
-          filteredData.push(filteredRow);
-        }
-
         processedData = filteredData;
       }
 
