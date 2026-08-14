@@ -4440,7 +4440,7 @@
         key: "item number",
         display: "Item number",
         aliases: [
-          "item number", "item no", "item no.", "item #", "itemnumber", "item id",
+          "item number", "item no", "item no.", "itemnumber", "item id", "itemid",
           "رقم الصنف", "رقم العنصر", "رقم المنتج"
         ]
       },
@@ -4476,11 +4476,24 @@
       if (!normalized || !aliasNorm) return false;
       if (normalized === aliasNorm) return true;
       if (compactImportHeader(normalized) === compactImportHeader(aliasNorm)) return true;
-      // Avoid short-alias false positives (e.g. "name", "loc", "qty")
-      if (aliasNorm.length >= 4 && (normalized.includes(aliasNorm) || aliasNorm.includes(normalized))) {
-        return true;
-      }
+      // Header may contain the full alias (e.g. "product item number")
+      // Do NOT use alias.includes(header) — short headers like "no" / "#" falsely match "item no"
+      if (aliasNorm.length >= 4 && normalized.includes(aliasNorm)) return true;
       return false;
+    }
+
+    function isSerialLikeHeader(header) {
+      const normalized = normalizeImportHeader(header);
+      const compact = compactImportHeader(header);
+      const serialNames = new Set([
+        "", "#", "no", "n", "sn", "s n", "serial", "serial no", "serial number",
+        "row", "row no", "row number", "index", "idx", "م", "مسلسل", "رقم مسلسل"
+      ]);
+      const serialCompact = new Set([
+        "no", "sn", "serial", "serialno", "serialnumber", "row", "rowno",
+        "rownumber", "index", "idx", "مسلسل", "رقممسلسل"
+      ]);
+      return serialNames.has(normalized) || serialCompact.has(compact);
     }
 
     function resolveRequiredColumnIndices(headerRow, options = {}) {
@@ -4492,6 +4505,8 @@
       IMPORT_REQUIRED_COLUMNS.forEach((col, requiredIndex) => {
         for (let colIndex = 0; colIndex < headers.length; colIndex++) {
           if (used.has(colIndex)) continue;
+          // Never map a serial/# column onto Item number (or other required fields)
+          if (isSerialLikeHeader(headers[colIndex])) continue;
           if (col.aliases.some((alias) => importHeaderMatchesAlias(headers[colIndex], alias))) {
             indices[requiredIndex] = colIndex;
             used.add(colIndex);
@@ -4508,28 +4523,20 @@
       // Common sheet layout: Description sits immediately before Bar code
       if (indices[DESCRIPTION_INDEX] === -1 && indices[BARCODE_INDEX] > 0) {
         const candidate = indices[BARCODE_INDEX] - 1;
-        if (!used.has(candidate)) {
+        if (!used.has(candidate) && !isSerialLikeHeader(headers[candidate])) {
           indices[DESCRIPTION_INDEX] = candidate;
           used.add(candidate);
         }
       }
 
-      // Last resort: first unused column is Description
-      if (indices[DESCRIPTION_INDEX] === -1 && headers.length > 0 && !used.has(0)) {
+      // Last resort: first unused non-serial column is Description
+      if (indices[DESCRIPTION_INDEX] === -1 && headers.length > 0 && !used.has(0) && !isSerialLikeHeader(headers[0])) {
         indices[DESCRIPTION_INDEX] = 0;
         used.add(0);
       }
 
-      // If this looks like the standard 5-column layout, fill any remaining gaps by position
-      const matchedCount = indices.filter((idx) => idx !== -1).length;
-      if (matchedCount >= 2 && headers.length >= 5) {
-        for (let i = 0; i < IMPORT_REQUIRED_COLUMNS.length; i++) {
-          if (indices[i] !== -1) continue;
-          if (used.has(i)) continue;
-          indices[i] = i;
-          used.add(i);
-        }
-      }
+      // Do not invent Item number / other columns by position — that can turn a
+      // serial/# column into "Item number" when the sheet has extra leading columns.
 
       return indices;
     }
