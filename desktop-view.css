@@ -319,7 +319,9 @@ body.desktop-view .table th.search-column-remaining {
 }
 
 body.desktop-view .table .notes-column-remaining,
-body.desktop-view .table th.notes-column-remaining {
+body.desktop-view .table th.notes-column-remaining,
+body.desktop-view .table .notes-column-scanned,
+body.desktop-view .table th.notes-column-scanned {
   min-width: 5rem;
   max-width: 10rem;
   white-space: normal;

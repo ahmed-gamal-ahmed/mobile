@@ -517,11 +517,18 @@
     }
 
     /* Compact mode: show only description (col-0) and quantity (col-2) */
-    body.scanned-compact-mode #productTableBody td:not(.col-0):not(.col-2),
-    body.scanned-compact-mode #tableHeaders th:not(.col-0):not(.col-2),
-    body.scanned-compact-mode #remainingTableBody td:not(.col-0):not(.col-2),
-    body.scanned-compact-mode #remainingTableHeaders th:not(.col-0):not(.col-2) {
+    body.scanned-compact-mode #productTableBody td:not(.col-0):not(.col-2):not(.notes-column-scanned):not(.action-column),
+    body.scanned-compact-mode #tableHeaders th:not(.col-0):not(.col-2):not(.notes-column-scanned):not(.action-column),
+    body.scanned-compact-mode #remainingTableBody td:not(.col-0):not(.col-2):not(.notes-column-remaining):not(.action-column),
+    body.scanned-compact-mode #remainingTableHeaders th:not(.col-0):not(.col-2):not(.notes-column-remaining):not(.action-column) {
       display: none !important;
+    }
+
+    body.scanned-compact-mode #tableHeaders th.notes-column-scanned,
+    body.scanned-compact-mode #productTableBody td.notes-column-scanned,
+    body.scanned-compact-mode #remainingTableHeaders th.notes-column-remaining,
+    body.scanned-compact-mode #remainingTableBody td.notes-column-remaining {
+      display: table-cell !important;
     }
 
     body.scanned-compact-mode #productTableBody .col-0,
@@ -649,6 +656,13 @@
       <button id="toggleRemainingButton" class="btn btn-primary w-100" data-bs-toggle="tooltip"
         title="Show/Hide Remaining Products">
         <i class="bi bi-arrow-repeat"></i> Remaining Products
+      </button>
+    </div>
+
+    <div class="mb-3">
+      <button type="button" class="btn btn-warning w-100 move-noted-to-remaining-btn" data-bs-toggle="tooltip"
+        title="Move all scanned items that have notes to the Remaining table">
+        <i class="bi bi-arrow-down-circle"></i> Move Noted Items to Remaining
       </button>
     </div>
 
@@ -833,6 +847,12 @@
         </div>
       </div>
       <h3 class="text-center">Scanned Products</h3>
+      <div class="d-flex justify-content-center mb-2">
+        <button type="button" class="btn btn-warning btn-sm move-noted-to-remaining-btn"
+          title="Move all scanned items that have notes to the Remaining table">
+          <i class="bi bi-arrow-down-circle"></i> Move Noted Items to Remaining
+        </button>
+      </div>
       <div class="table-responsive table-container"> <!-- Wrap tables in responsive container -->
         <table class="table table-bordered table-striped mt-3">
           <thead class="table-dark">
@@ -1199,7 +1219,7 @@
         <div id="columnToggleButtons" class="d-flex flex-wrap gap-2 mb-3"></div>
         <div class="d-flex flex-column gap-2 mb-4">
           <button id="toggleEmptyColumnButton" class="btn btn-outline-info">
-            <i class="bi bi-plus-square"></i> Add Empty Column (Remaining)
+            <i class="bi bi-plus-square"></i> Show Notes Column (Scanned & Remaining)
           </button>
           <button id="toggleSearchColumnButton" class="btn btn-outline-info">
             Toggle Search Column (Remaining)
@@ -1786,6 +1806,7 @@
           if (excelData && excelData.length > 1) {
             renderTableHeaders();
             showRemainingProducts();
+            rebuildScannedTable();
             RemainingAlphabetFilter.refresh({ scrollToFirst: false });
           }
         }
@@ -1800,6 +1821,7 @@
         if (excelData && excelData.length > 1) {
           renderTableHeaders();
           showRemainingProducts();
+          rebuildScannedTable();
         }
       }
     }
@@ -3236,8 +3258,8 @@
         const btn = document.getElementById("toggleEmptyColumnButton");
         if (btn) {
           btn.innerHTML = remainingNotesColumnVisible
-            ? '<i class="bi bi-dash-square"></i> Remove Empty Column (Remaining)'
-            : '<i class="bi bi-plus-square"></i> Add Empty Column (Remaining)';
+            ? '<i class="bi bi-dash-square"></i> Hide Notes Column (Scanned & Remaining)'
+            : '<i class="bi bi-plus-square"></i> Show Notes Column (Scanned & Remaining)';
         }
 
         const searchColBtn = document.getElementById("toggleSearchColumnButton");
@@ -3250,6 +3272,7 @@
         if (excelData && excelData.length > 0) {
           renderTableHeaders();
           showRemainingProducts();
+          rebuildScannedTable();
         }
 
         if (s.showReceivedQtyColumn !== false) {
@@ -3693,13 +3716,19 @@
           AppSettings.save({ remainingNotesColumnVisible }, firestoreDb, currentUser?.uid);
           const btn = document.getElementById("toggleEmptyColumnButton");
           btn.innerHTML = remainingNotesColumnVisible
-            ? '<i class="bi bi-dash-square"></i> Remove Empty Column (Remaining)'
-            : '<i class="bi bi-plus-square"></i> Add Empty Column (Remaining)';
+            ? '<i class="bi bi-dash-square"></i> Hide Notes Column (Scanned & Remaining)'
+            : '<i class="bi bi-plus-square"></i> Show Notes Column (Scanned & Remaining)';
           if (excelData.length > 0) {
             renderTableHeaders();
             showRemainingProducts();
+            rebuildScannedTable();
           }
         });
+      document.querySelectorAll(".move-noted-to-remaining-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          moveAllScannedNotesToRemaining();
+        });
+      });
       document
         .getElementById("toggleSearchColumnButton")
         .addEventListener("click", () => {
@@ -4229,8 +4258,8 @@
       const emptyColBtn = document.getElementById("toggleEmptyColumnButton");
       if (emptyColBtn) {
         emptyColBtn.innerHTML = remainingNotesColumnVisible
-          ? '<i class="bi bi-dash-square"></i> Remove Empty Column (Remaining)'
-          : '<i class="bi bi-plus-square"></i> Add Empty Column (Remaining)';
+            ? '<i class="bi bi-dash-square"></i> Hide Notes Column (Scanned & Remaining)'
+            : '<i class="bi bi-plus-square"></i> Show Notes Column (Scanned & Remaining)';
       }
       const searchColBtn = document.getElementById("toggleSearchColumnButton");
       if (searchColBtn) {
@@ -4926,6 +4955,14 @@
       thSource.classList.add("source-column-scanned");
       tableHeaders.appendChild(thSource);
 
+      const thNotesScanned = document.createElement("th");
+      thNotesScanned.textContent = "Notes";
+      thNotesScanned.classList.add("notes-column-scanned");
+      if (!isRemainingNotesColumnShown()) {
+        thNotesScanned.classList.add("d-none");
+      }
+      tableHeaders.appendChild(thNotesScanned);
+
       const thAction = document.createElement("th");
       thAction.textContent = "Action";
       thAction.classList.add("action-column");
@@ -5462,6 +5499,8 @@
       }
       tr.appendChild(tdSource);
 
+      tr.appendChild(createNotesCellElement(getRowKey(row), "notes-column-scanned"));
+
       const tdAction = document.createElement("td");
       tdAction.classList.add("action-column");
       const returnButton = document.createElement("button");
@@ -5536,6 +5575,146 @@
       row.parentElement.removeChild(row);
       reindexScannedTable();
 
+      saveProgress();
+      updateStatistics();
+
+      if (window.RemainingAlphabetFilter && isAlphabetBrowseModeEnabled()) {
+        RemainingAlphabetFilter.refresh({ scrollToFirst: false });
+      }
+    }
+
+    function rebuildScannedTable() {
+      const snapshot = getScannedProductsSnapshot();
+      const productTableBody = document.getElementById("productTableBody");
+      if (!productTableBody) return;
+
+      productTableBody.innerHTML = "";
+      scannedBarcodes.clear();
+
+      snapshot.forEach(({ barcode, data, receivedQty, source, timestamp }) => {
+        addRowToScannedTable(
+          data,
+          barcode,
+          false,
+          source || "scan",
+          timestamp,
+          true,
+          receivedQty || ""
+        );
+      });
+      reindexScannedTable();
+    }
+
+    function hasWrittenNote(noteObj) {
+      if (!noteObj) return false;
+      if (typeof noteObj === "string") return !!noteObj.trim();
+      return !!((noteObj.t || "").trim() || (noteObj.s || "").trim());
+    }
+
+    function ensureNoteObject(rowKey) {
+      if (!remainingNotes[rowKey] || typeof remainingNotes[rowKey] === "string") {
+        remainingNotes[rowKey] = { t: remainingNotes[rowKey] || "", s: "" };
+      }
+      return remainingNotes[rowKey];
+    }
+
+    function createNotesCellElement(rowKey, columnClass) {
+      const noteObj = ensureNoteObject(rowKey);
+      const tdNotes = document.createElement("td");
+      tdNotes.classList.add(columnClass);
+      if (!isRemainingNotesColumnShown()) {
+        tdNotes.classList.add("d-none");
+      }
+
+      const wrapper = document.createElement("div");
+      wrapper.className = "d-flex gap-1";
+
+      const dict = window.AppSettings.getDictionary();
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "form-control form-control-sm flex-fill";
+      input.placeholder = dict["Note..."] || "Note...";
+      input.style.minWidth = "60px";
+      input.value = noteObj.t;
+
+      const select = document.createElement("select");
+      select.className = "form-select form-select-sm flex-fill";
+      select.style.minWidth = "100px";
+
+      const options = [
+        { v: "", l: dict["Select"] || "Select" },
+        { v: "Missing", l: dict["Missing"] || "Missing" },
+        { v: "Damage", l: dict["Damage"] || "Damage" },
+        { v: "Missing on DC", l: dict["Missing on DC"] || "Missing on DC" }
+      ];
+
+      options.forEach((opt) => {
+        const o = document.createElement("option");
+        o.value = opt.v;
+        o.textContent = opt.l;
+        select.appendChild(o);
+      });
+
+      select.value = noteObj.s || "";
+
+      const updateSelectStyle = () => {
+        select.classList.remove("bg-danger", "bg-primary", "text-white");
+        const val = select.value;
+        if (val === "Missing") {
+          select.classList.add("bg-danger", "text-white");
+        } else if (val === "Damage") {
+          select.classList.add("bg-primary", "text-white");
+        }
+      };
+
+      updateSelectStyle();
+
+      input.addEventListener("input", () => {
+        remainingNotes[rowKey].t = input.value;
+        saveProgress();
+      });
+
+      select.addEventListener("change", () => {
+        remainingNotes[rowKey].s = select.value;
+        updateSelectStyle();
+        saveProgress();
+      });
+
+      wrapper.appendChild(input);
+      wrapper.appendChild(select);
+      tdNotes.appendChild(wrapper);
+      return tdNotes;
+    }
+
+    function moveAllScannedNotesToRemaining() {
+      if (isReadOnlyMode()) return;
+
+      const rowsToMove = [];
+      for (const [barcode, tr] of scannedBarcodes.entries()) {
+        const dataCells = tr.querySelectorAll("td.data-cell");
+        const rowData = Array.from(dataCells).map((td) => td.textContent);
+        const rowKey = getRowKey(rowData);
+        if (hasWrittenNote(remainingNotes[rowKey])) {
+          rowsToMove.push({ tr, rowData, barcode });
+        }
+      }
+
+      if (!rowsToMove.length) {
+        alert("No scanned items with notes to move.");
+        return;
+      }
+
+      if (!confirm(`Move ${rowsToMove.length} noted item(s) to Remaining?`)) return;
+
+      rowsToMove.forEach(({ tr, rowData, barcode }) => {
+        remainingProducts.unshift(rowData);
+        scannedBarcodes.delete(normalizeBarcode(barcode));
+        tr.remove();
+      });
+
+      reindexScannedTable();
+      showRemainingProducts();
       saveProgress();
       updateStatistics();
 
@@ -5716,76 +5895,7 @@
         });
 
         if (isRemainingNotesColumnShown()) {
-          const tdNotes = document.createElement("td");
-          tdNotes.classList.add("notes-column-remaining");
-
-          const rowKey = getRowKey(row);
-          // Default to object if not already done by loadProgress migration
-          if (!remainingNotes[rowKey] || typeof remainingNotes[rowKey] === 'string') {
-            remainingNotes[rowKey] = { t: remainingNotes[rowKey] || "", s: "" };
-          }
-          const noteObj = remainingNotes[rowKey];
-
-          const wrapper = document.createElement("div");
-          wrapper.className = "d-flex gap-1";
-
-          const dict = window.AppSettings.getDictionary();
-
-          const input = document.createElement("input");
-          input.type = "text";
-          input.className = "form-control form-control-sm flex-fill";
-          input.placeholder = dict["Note..."] || "Note...";
-          input.style.minWidth = "60px";
-          input.value = noteObj.t;
-
-          const select = document.createElement("select");
-          select.className = "form-select form-select-sm flex-fill";
-          select.style.minWidth = "100px";
-
-          const options = [
-            { v: "", l: dict["Select"] || "Select" },
-            { v: "Missing", l: dict["Missing"] || "Missing" },
-            { v: "Damage", l: dict["Damage"] || "Damage" },
-            { v: "Missing on DC", l: dict["Missing on DC"] || "Missing on DC" }
-          ];
-
-          options.forEach(opt => {
-            const o = document.createElement("option");
-            o.value = opt.v;
-            o.textContent = opt.l;
-            select.appendChild(o);
-          });
-
-          select.value = noteObj.s || "";
-
-          // Function to apply background color based on value
-          const updateSelectStyle = () => {
-            select.classList.remove("bg-danger", "bg-primary", "text-white");
-            const val = select.value;
-            if (val === "Missing") {
-              select.classList.add("bg-danger", "text-white");
-            } else if (val === "Damage") {
-              select.classList.add("bg-primary", "text-white");
-            }
-          };
-
-          updateSelectStyle();
-
-          input.addEventListener("input", () => {
-            remainingNotes[rowKey].t = input.value;
-            saveProgress();
-          });
-
-          select.addEventListener("change", () => {
-            remainingNotes[rowKey].s = select.value;
-            updateSelectStyle();
-            saveProgress();
-          });
-
-          wrapper.appendChild(input);
-          wrapper.appendChild(select);
-          tdNotes.appendChild(wrapper);
-          tr.appendChild(tdNotes);
+          tr.appendChild(createNotesCellElement(getRowKey(row), "notes-column-remaining"));
         }
 
         const tdSearch = document.createElement("td");
@@ -5984,10 +6094,6 @@
     }
 
     async function clearLocalStorage() {
-      if (await hasUnsavedWork()) {
-        const proceed = await showUnsavedWorkWarning();
-        if (!proceed) return;
-      }
       const confirmation = confirm(
         isOnlineOnlyMode()
           ? "Are you sure you want to clear the current online session from this device?"
@@ -6033,13 +6139,6 @@
         const remainingTableBody = document.getElementById("remainingTableBody");
         if (remainingTableBody) remainingTableBody.innerHTML = "";
         if (window.RemainingAlphabetFilter) RemainingAlphabetFilter.reset();
-
-        if (isOnlineOnlyMode()) {
-          skipSaveOnUnload = false;
-          updateStatistics();
-          updateOperationModeUI();
-          return;
-        }
 
         location.reload();
       } catch (err) {
